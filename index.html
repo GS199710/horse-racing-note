@@ -101,7 +101,7 @@ function render(){
   ${ed?'<div class="sub">番号の四角をタップで設定・解除(解除は大きい番号から)</div>':`<div class="seg"><button data-a="sort" data-v="kana" class="${byNum?'':'p'}">五十音順</button><button data-a="sort" data-v="num" class="${byNum?'p':''}" ${r.horses.some(h=>h.num)?'':'disabled'}>馬番順</button></div>`}
   ${!ed&&!r.size&&ready(r)?'<div><button class="p" data-a="fix">枠番を確定する</button></div>':''}</div>
   ${list.map(row).join('')}
-  ${ed?'':'<div class="bar"><button class="p" data-a="horse">馬を追加</button><button data-a="paste">コピーして登録</button></div>'}`;
+  ${ed?'<div class="note"><button class="p" style="width:100%;font-size:24px" data-a="plus" aria-label="馬を追加">＋</button></div>':r.horses.length?'':'<div class="bar"><button class="p" data-a="horse">馬を追加</button><button data-a="paste">テキストから登録</button></div>'}`;
 }
 
 function finish(){
@@ -110,7 +110,8 @@ function finish(){
   if(draft.some(h=>!h.name))return alert('馬名が空の馬があります');
   const names=draft.map(h=>h.name);
   if(new Set(names).size<names.length&&!confirm('同じ馬名があります。保存しますか?'))return;
-  const changed=draft.length!==r.horses.length||draft.some(h=>r.horses.find(x=>x.id===h.id)?.num!==h.num);
+  const sig=a=>a.filter(h=>h.num).map(h=>h.id+':'+h.num).sort().join();
+  const changed=sig(draft)!==sig(r.horses);
   r.horses=draft;draft=null;
   if(changed)recalc(r);else tryFix(r);
   save(r);render();
@@ -178,6 +179,11 @@ document.addEventListener('click',e=>{
     draft=cur.horses.map(h=>({...h}));render();
   }
   if(a==='done')finish();
+  if(a==='plus'){
+    const n={id:uid(),name:'',jockey:'',num:null,mark:'',scratched:false};
+    draft.push(n);order.push(n.id);render();
+    document.querySelector(`input[data-id="${n.id}"]`).focus();
+  }
   const h=draft?.find(x=>x.id===id);
   if(a==='num'&&!h.scratched){
     const max=Math.max(0,...draft.map(x=>x.num||0));
@@ -186,7 +192,7 @@ document.addEventListener('click',e=>{
     render();
   }
   if(a==='scratch'){h.scratched=!h.scratched;render()}
-  if(a==='del'&&confirm(`${h.name}のデータを削除しますか?(出走取消とは別です)`)){draft=draft.filter(x=>x!==h);render()}
+  if(a==='del'&&(!h.name||confirm(`${h.name}のデータを削除しますか?(出走取消とは別です)`))){draft=draft.filter(x=>x!==h);render()}
   if(a==='race')raceDialog(races.find(x=>x.id===id));
   if(a==='horse')horseDialog();
   if(a==='paste')pasteDialog();
