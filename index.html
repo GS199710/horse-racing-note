@@ -31,6 +31,11 @@ button.no{width:44px;height:44px;min-height:44px;padding:0;border-radius:0}
 .no.dup{outline:4px solid #e00}.edit input{margin:2px 0;padding:6px}
 .side{display:flex;flex-direction:column;gap:4px}.side button{font-size:13px;min-height:36px;padding:2px 8px;white-space:nowrap}
 .seg{display:flex;margin-top:6px}.seg button{flex:1;border-radius:0}
+.sw{position:relative;overflow:hidden}
+.item{position:relative;min-height:68px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .15s}
+.open .item{transform:translateX(-96px)}
+button.del{position:absolute;right:0;top:0;bottom:0;width:96px;border:0;border-radius:0;background:#c8161d;color:#fff;font-weight:700;visibility:hidden}
+.open .del{visibility:visible}button.red{background:#c8161d;border-color:#c8161d;color:#fff}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script>
@@ -38,7 +43,7 @@ const MARKS=['','◎','○','▲','△','☆','注'];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-let db,races=[],cur=null,draft=null,order=[];
+let db,races=[],cur=null,draft=null,order=[],rname='';
 
 // 枠番(JRA規則)。19頭以上は null
 function frameOf(num,size){
@@ -80,7 +85,7 @@ function recalc(r){
 function render(){
   const r=cur;
   if(!r){
-    $('#app').innerHTML=`<header><h1>レース一覧</h1></header>`+(races.map(x=>`<div class="row"><div class="grow" data-a="go" data-id="${x.id}"><b>${esc(x.name)}</b><div class="sub">${active(x).length}頭 / ${x.size?'枠順確定':x.horses.some(h=>h.num)?'馬番入力中':'馬番未登録'}</div></div><button data-a="race" data-id="${x.id}">編集</button></div>`).join('')||'<p class="note">レースを追加して始めましょう。</p>')+`<div class="bar"><button class="p" data-a="race">＋レースを追加</button></div>`;
+    $('#app').innerHTML=`<header><h1>レース一覧</h1></header>`+(races.map(x=>`<div class="sw"><button class="del" data-a="rdel" data-id="${x.id}">削除</button><div class="row item" data-a="go" data-id="${x.id}"><div class="grow"><b>${esc(x.name)}</b><div class="sub">${active(x).length}頭 / ${x.size?'枠順確定':x.horses.some(h=>h.num)?'馬番入力中':'馬番未登録'}</div></div></div></div>`).join('')||'<p class="note">レースを追加して始めましょう。</p>')+`<div class="bar"><button class="p" data-a="race">＋レースを追加</button></div>`;
     return;
   }
   const ed=!!draft,hs=ed?draft:r.horses,view={horses:hs};
@@ -94,7 +99,7 @@ function render(){
     if(!ed)return `<div class="row ${h.scratched?'out':''}">${mark}<div class="${cls}">${h.num||''}</div><div class="grow"><b>${esc(h.name)}</b><div class="sub">${f?f+'枠 ':''}${esc(h.jockey)}${h.scratched?' 【出走取消】':''}</div></div></div>`;
     return `<div class="row edit ${h.scratched?'out':''}">${mark}<button class="${cls}" data-a="num" data-id="${h.id}" aria-label="馬番" ${h.scratched?'disabled':''}>${h.num||'-'}</button><div class="grow"><input data-id="${h.id}" data-k="name" value="${esc(h.name)}" aria-label="馬名"><input data-id="${h.id}" data-k="jockey" value="${esc(h.jockey)}" placeholder="騎手名" aria-label="騎手名"></div><div class="side"><button data-a="scratch" data-id="${h.id}">${h.scratched?'取消解除':'出走取消'}</button><button data-a="del" data-id="${h.id}">削除</button></div></div>`;
   };
-  $('#app').innerHTML=`<header><button data-a="back">戻る</button><h1>${esc(r.name)}</h1><button data-a="${ed?'done':'edit'}">${ed?'完了':'編集'}</button></header>
+  $('#app').innerHTML=`<header><button data-a="back">戻る</button>${ed?`<input id="rname" value="${esc(rname)}" aria-label="レース名" style="flex:1;min-width:0">`:`<h1>${esc(r.name)}</h1>`}<button data-a="${ed?'done':'edit'}">${ed?'完了':'編集'}</button></header>
   <div class="note">${r.size?`<b>枠順確定(${r.size}頭立て)</b>`:'<b>枠順確定前</b>'}、出走 ${active(view).length}頭
   ${d.length?`<div class="warn">馬番 ${d.join('、')} が重複しています</div>`:''}
   ${!ed&&r.size&&active(r).some(h=>!h.num)?'<div class="warn">馬番のない馬がいます</div>':''}
@@ -107,12 +112,13 @@ function render(){
 function finish(){
   const r=cur;
   draft.forEach(h=>{h.name=h.name.trim();h.jockey=h.jockey.trim()});
+  if(!rname.trim())return alert('レース名を入力してください');
   if(draft.some(h=>!h.name))return alert('馬名が空の馬があります');
   const names=draft.map(h=>h.name);
   if(new Set(names).size<names.length&&!confirm('同じ馬名があります。保存しますか?'))return;
   const sig=a=>a.filter(h=>h.num).map(h=>h.id+':'+h.num).sort().join();
   const changed=sig(draft)!==sig(r.horses);
-  r.horses=draft;draft=null;
+  r.name=rname.trim();r.horses=draft;draft=null;
   if(changed)recalc(r);else tryFix(r);
   save(r);render();
 }
@@ -128,11 +134,10 @@ function dialog(html,actions){
   d.showModal();
 }
 
-function raceDialog(r){
-  const act=[['保存',()=>{const name=$('#rn').value.trim();if(!name)return false;
-    if(r){r.name=name;save(r)}else{const n={id:uid(),v:1,name,size:null,horses:[],bets:[]};races.push(n);save(n);cur=n}},'p']];
-  if(r)act.unshift(['削除',()=>{if(!confirm(`「${r.name}」を削除しますか?元に戻せません。`))return false;tx('readwrite').delete(r.id);races=races.filter(x=>x!==r)}]);
-  dialog(`<label>レース名<input id="rn" value="${esc(r?.name)}"></label>`,act);
+function raceDialog(){
+  dialog(`<label>レース名<input id="rn"></label>`,[['保存',()=>{
+    const name=$('#rn').value.trim();if(!name)return false;
+    const n={id:uid(),v:1,name,size:null,horses:[],bets:[]};races.push(n);save(n);cur=n},'p']]);
 }
 
 function horseDialog(){
@@ -176,7 +181,7 @@ document.addEventListener('click',e=>{
   if(a==='edit'){
     const byNum=(cur.sort??(cur.size?'num':'kana'))==='num';
     order=[...cur.horses].sort((x,y)=>x.scratched-y.scratched||(byNum?(x.num||999)-(y.num||999):0)||x.name.localeCompare(y.name,'ja')).map(h=>h.id);
-    draft=cur.horses.map(h=>({...h}));render();
+    draft=cur.horses.map(h=>({...h}));rname=cur.name;render();
   }
   if(a==='done')finish();
   if(a==='plus'){
@@ -193,13 +198,45 @@ document.addEventListener('click',e=>{
   }
   if(a==='scratch'){h.scratched=!h.scratched;render()}
   if(a==='del'&&(!h.name||confirm(`${h.name}のデータを削除しますか?(出走取消とは別です)`))){draft=draft.filter(x=>x!==h);render()}
-  if(a==='race')raceDialog(races.find(x=>x.id===id));
+  if(a==='race')raceDialog();
+  if(a==='rdel')askDelete(id);
   if(a==='horse')horseDialog();
   if(a==='paste')pasteDialog();
   if(a==='sort'){cur.sort=b.dataset.v;save(cur);render()}
   if(a==='fix'){tryFix(cur);save(cur);render()}
 });
+// 一覧のスワイプと長押し
+function askDelete(id){
+  const x=races.find(y=>y.id===id);
+  dialog(`<b>「${esc(x.name)}」を削除しますか?</b><p>登録した馬のデータも消え、元に戻せません。</p>`,[['削除する',()=>{tx('readwrite').delete(id);races=races.filter(y=>y!==x)},'red']]);
+  $('#dlg .btns button').textContent='キャンセル';
+}
+let press=null,timer,blocked=false;
+const shut=keep=>document.querySelectorAll('.sw.open').forEach(w=>w!==keep&&w.classList.remove('open'));
+const release=()=>{clearTimeout(timer);press=null};
+document.addEventListener('pointerdown',e=>{
+  release();blocked=false;
+  const row=e.target.closest('.item');
+  if(!row){if(!e.target.closest('.del'))shut();return}
+  shut(row.parentNode);press={row,x:e.clientX,y:e.clientY};
+  timer=setTimeout(()=>{blocked=true;press=null;shut();askDelete(row.dataset.id)},600);
+});
+document.addEventListener('pointermove',e=>{
+  if(!press)return;
+  const dx=e.clientX-press.x,dy=e.clientY-press.y;
+  if(Math.hypot(dx,dy)<10)return;
+  clearTimeout(timer);blocked=true;
+  if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy))press.row.parentNode.classList.toggle('open',dx<0);
+});
+document.addEventListener('pointerup',release);
+document.addEventListener('pointercancel',release);
+document.addEventListener('contextmenu',e=>{if(e.target.closest('.item'))e.preventDefault()});
+document.addEventListener('click',e=>{
+  const row=e.target.closest('.item');if(!row)return;
+  if(blocked||row.parentNode.classList.contains('open')){e.stopPropagation();if(!blocked)shut();blocked=false}
+},true);
 document.addEventListener('input',e=>{
+  if(e.target.id==='rname')rname=e.target.value;
   const {id,k}=e.target.dataset;
   if(draft&&k)draft.find(h=>h.id===id)[k]=e.target.value;
 });
