@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="出馬表">
+<title>出馬表ノート</title>
+<style>
+:root{--turf:#14532d;--bg:#eef2ec;--card:#fff;--ink:#17211a;--line:#c5cfc3;--warn:#8a4b00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Hiragino Sans",sans-serif;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;background:var(--turf);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;display:flex;gap:8px;align-items:center;border-bottom:4px double #fff}
+h1{font:700 20px "Hiragino Mincho ProN",serif;margin:0;flex:1}
+button{font:inherit;min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+button.p{background:var(--turf);color:#fff;border-color:var(--turf)}
+.row{display:flex;align-items:center;gap:8px;background:var(--card);border-bottom:1px solid var(--line);padding:8px 10px}
+.grow{flex:1;min-width:0}.sub{font-size:14px;opacity:.7}
+.no{width:40px;height:40px;flex:none;display:grid;place-items:center;border:1px solid #777;font-weight:700}
+.w1{background:#fff;color:#000}.w2{background:#111;color:#fff}.w3{background:#d7262b;color:#fff}.w4{background:#1462c4;color:#fff}.w5{background:#ffd914;color:#000}.w6{background:#12813c;color:#fff}.w7{background:#f58220;color:#000}.w8{background:#f7a1bd;color:#000}
+select,input,textarea{font:inherit;width:100%;min-height:44px;padding:8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:#000}
+select{width:62px;flex:none;text-align:center}
+.out{background:#d8d8d8;color:#555}.out b{text-decoration:line-through}
+.note{padding:10px 12px}.warn{color:var(--warn);font-weight:700}
+.bar{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+.bar button{flex:1}
+dialog{width:min(94vw,480px);border:0;border-radius:10px;padding:16px}
+label{display:block;margin-bottom:10px}label input[type=checkbox]{width:24px;min-height:24px;vertical-align:middle}
+.btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
+</style></head><body>
+<div id="app"></div><dialog id="dlg"></dialog>
+<script>
+const MARKS=['','◎','○','▲','△','☆','注'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+let db,races=[],cur=null,sortNum=null;
+
+// 枠番(JRA規則)。19頭以上は null
+function frameOf(num,size){
+  if(!num||!size||size>18||num>size)return null;
+  if(size<=8)return num;
+  const c=Array(8).fill(1);
+  for(let i=0;i<size-8;i++)c[7-i%8]++;
+  let sum=0;
+  for(let f=0;f<8;f++){sum+=c[f];if(num<=sum)return f+1;}
+}
+
+// 保存。買い目は第2段階で race.bets に入れ、馬は id で参照する
+const tx=m=>db.transaction('races',m).objectStore('races');
+function save(r){const q=tx('readwrite').put(r);q.onerror=()=>alert('保存できませんでした')}
+const open=indexedDB.open('keiba',1);
+open.onupgradeneeded=()=>open.result.createObjectStore('races',{keyPath:'id'});
+open.onerror=()=>$('#app').textContent='保存領域を開けません。プライベートブラウズを解除してください。';
+open.onsuccess=()=>{db=open.result;tx('readonly').getAll().onsuccess=e=>{races=e.target.result;render()};navigator.storage?.persist?.()};
+
+const active=r=>r.horses.filter(h=>!h.scratched);
+const dups=r=>{const n=r.horses.map(h=>h.num).filter(Boolean);return [...new Set(n.filter((x,i)=>n.indexOf(x)!==i))]};
+// 確定できる条件:回避以外の全馬に馬番があり、馬番が1から連番
+function ready(r){
+  const n=r.horses.filter(h=>h.num).map(h=>h.num);
+  return active(r).length>0&&active(r).every(h=>h.num)&&!dups(r).length&&n.length<=18&&Math.max(...n)===n.length;
+}
+const count=r=>r.horses.filter(h=>h.num).length;
+function tryFix(r){
+  if(!r.size&&ready(r)&&confirm(`全馬の馬番がそろいました。${count(r)}頭で枠番を確定しますか?`))r.size=count(r);
+}
+function recalc(r){
+  if(!r.size)return tryFix(r);
+  if(confirm('枠番を再計算しますか?\n「キャンセル」なら今の枠順のまま保存します。')){
+    r.size=ready(r)?count(r):null;
+    if(!r.size)alert('馬番が未入力・重複・欠番のため、枠番を未確定に戻しました。');
+  }
+}
+
+function render(){
+  const r=cur;
+  if(!r){
+    $('#app').innerHTML=`<header><h1>レース一覧</h1></header>`+(races.map(x=>`<div class="row"><div class="grow" data-a="go" data-id="${x.id}"><b>${esc(x.name)}</b><div class="sub">${active(x).length}頭 / ${x.size?'枠順確定':x.horses.some(h=>h.num)?'馬番入力中':'馬番未登録'}</div></div><button data-a="race" data-id="${x.id}">編集</button></div>`).join('')||'<p class="note">レースを追加して始めましょう。</p>')+`<div class="bar"><button class="p" data-a="race">＋レースを追加</button></div>`;
+    return;
+  }
+  const byNum=sortNum??!!r.size;
+  const list=[...r.horses].sort((a,b)=>byNum?(a.num||999)-(b.num||999):a.name.localeCompare(b.name,'ja'));
+  const d=dups(r);
+  const row=h=>{const f=frameOf(h.num,r.size);return `<div class="row ${h.scratched?'out':''}"><div class="no ${f?'w'+f:''}" aria-label="${f?f+'枠':''}">${h.num||''}</div><div class="grow"><b>${esc(h.name)}</b><div class="sub">${f?f+'枠 ':''}${esc(h.jockey)}${h.scratched?' 【回避・取消】':''}</div></div>${h.scratched?'':`<select data-id="${h.id}" aria-label="印">${MARKS.map(m=>`<option ${m===h.mark?'selected':''}>${m}</option>`).join('')}</select>`}<button data-a="horse" data-id="${h.id}">編集</button></div>`};
+  $('#app').innerHTML=`<header><button data-a="back">戻る</button><h1>${esc(r.name)}</h1><button data-a="sort">${byNum?'馬番順':'五十音順'}</button></header>
+  <div class="note">${r.size?`<b>枠順確定(${r.size}頭立て)</b>`:'<b>枠順確定前</b>'}、出走 ${active(r).length}頭
+  ${d.length?`<div class="warn">馬番 ${d.join('、')} が重複しています</div>`:''}
+  ${r.size&&active(r).some(h=>!h.num)?'<div class="warn">馬番のない馬がいます</div>':''}
+  ${!r.size&&ready(r)?'<div><button class="p" data-a="fix">枠番を確定する</button></div>':''}</div>
+  ${list.filter(h=>!h.scratched).map(row).join('')}${list.filter(h=>h.scratched).map(row).join('')}
+  <div class="bar"><button class="p" data-a="horse">馬を追加</button><button data-a="paste">コピーして登録</button></div>`;
+}
+
+function dialog(html,actions){
+  const d=$('#dlg');
+  d.innerHTML=html+'<div class="btns"></div>';
+  for(const [t,fn,cls] of [['閉じる',()=>{}],...actions]){
+    const b=document.createElement('button');b.textContent=t;b.className=cls||'';
+    b.onclick=()=>{if(fn()!==false){d.close();render()}};
+    d.querySelector('.btns').append(b);
+  }
+  d.showModal();
+}
+
+function raceDialog(r){
+  const act=[['保存',()=>{const name=$('#rn').value.trim();if(!name)return false;
+    if(r){r.name=name;save(r)}else{const n={id:uid(),v:1,name,size:null,horses:[],bets:[]};races.push(n);save(n);cur=n;sortNum=null}},'p']];
+  if(r)act.unshift(['削除',()=>{if(!confirm(`「${r.name}」を削除しますか?元に戻せません。`))return false;tx('readwrite').delete(r.id);races=races.filter(x=>x!==r)}]);
+  dialog(`<label>レース名<input id="rn" value="${esc(r?.name)}"></label>`,act);
+}
+
+function horseDialog(h){
+  const r=cur;
+  const act=[['保存',()=>{
+    const name=$('#hn').value.trim(),v=$('#hu').value.trim().normalize('NFKC'),num=v?Number(v):null;
+    if(!name){alert('馬名を入力してください');return false}
+    if(v&&!(Number.isInteger(num)&&num>0)){alert('馬番は1以上の整数で入力してください');return false}
+    if(r.horses.some(x=>x!==h&&x.name===name)&&!confirm('同じ馬名があります。登録しますか?'))return false;
+    const scratched=!!$('#hs')?.checked,changed=!h||h.num!==num;
+    const data={name,jockey:$('#hj').value.trim(),num,scratched};
+    if(h)Object.assign(h,data);else r.horses.push({id:uid(),mark:'',...data});
+    if(changed)recalc(r);else tryFix(r);
+    save(r)},'p']];
+  if(h)act.unshift(['削除',()=>{if(!confirm(`${h.name}を削除しますか?取消なら「回避・取消」を使うと記録が残ります。`))return false;
+    r.horses=r.horses.filter(x=>x!==h);recalc(r);save(r)}]);
+  dialog(`<label>馬名<input id="hn" value="${esc(h?.name)}"></label><label>騎手名(任意)<input id="hj" value="${esc(h?.jockey)}"></label><label>馬番(任意)<input id="hu" inputmode="numeric" value="${h?.num||''}"></label>${h?`<label><input type="checkbox" id="hs" ${h.scratched?'checked':''}> 回避・取消</label>`:''}`,act);
+}
+
+function parse(text){
+  const seen=new Set(cur.horses.map(h=>h.name));
+  return text.split('\n').map(l=>l.trim()).filter(Boolean).map(line=>{
+    const p=line.split(/[\s　]+/),name=p[0];
+    const jockey=/^[○〇◯]+$/.test(p[1]||'')?'':p[1]||'';
+    const bad=p.length>2||/^[\d０-９○〇◯]+$/.test(name);
+    const dup=!bad&&seen.has(name);if(!bad)seen.add(name);
+    return {line,name,jockey,bad,dup};
+  });
+}
+function pasteDialog(text=''){
+  dialog(`<label>1行に1頭「馬名 騎手名」<textarea id="pt" rows="10">${esc(text)}</textarea></label>`,[['内容を確認',()=>{
+    const t=$('#pt').value,rows=parse(t),ok=rows.filter(x=>!x.bad);
+    if(!rows.length)return false;
+    $('#dlg').close();
+    dialog(`<b>${ok.length}頭を読み取りました</b>${rows.map(x=>`<div class="row">${x.bad?`<span class="warn">読み取れません: ${esc(x.line)}</span>`:`<span class="grow">${esc(x.name)}</span>${esc(x.jockey||'未定')}${x.dup?'<span class="warn">重複</span>':''}`}</div>`).join('')}`,
+    [['修正する',()=>{setTimeout(()=>pasteDialog(t))}],['登録',()=>{
+      if(rows.some(x=>x.bad||x.dup)&&!confirm('読み取れない行は登録せず、重複はそのまま登録します。よいですか?'))return false;
+      ok.forEach(x=>cur.horses.push({id:uid(),name:x.name,jockey:x.jockey,num:null,mark:'',scratched:false}));
+      if(cur.size)recalc(cur);save(cur)},'p']]);
+    return false}, 'p']]);
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const {a,id}=b.dataset;
+  if(a==='go'){cur=races.find(x=>x.id===id);sortNum=null;render();scrollTo(0,0)}
+  if(a==='back'){cur=null;render()}
+  if(a==='race')raceDialog(races.find(x=>x.id===id));
+  if(a==='horse')horseDialog(cur.horses.find(x=>x.id===id));
+  if(a==='paste')pasteDialog();
+  if(a==='sort'){sortNum=!(sortNum??!!cur.size);render()}
+  if(a==='fix'){tryFix(cur);save(cur);render()}
+});
+document.addEventListener('change',e=>{
+  if(e.target.tagName!=='SELECT')return;
+  cur.horses.find(h=>h.id===e.target.dataset.id).mark=e.target.value;save(cur);
+});
+</script></body></html>
