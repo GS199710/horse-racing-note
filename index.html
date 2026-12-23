@@ -50,6 +50,8 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 0 25%}
 .cell{width:44px;flex:none;padding:0;text-align:center}.colhead{font-size:13px;position:sticky;top:64px;z-index:1}
 .stack .chip{height:32px;line-height:26px}.sep{display:inline-block;width:18px;height:32px;vertical-align:top;margin-right:6px}.sep svg{display:block}
+.pill{display:inline-block;min-width:58px;padding:0 10px;border-radius:999px;font-size:14px;font-weight:700;line-height:24px;text-align:center;color:#fff;vertical-align:middle}.t-win{background:#0b51de}.t-place{background:#d93232}.t-quinella{background:#d073ff}.t-wide{background:#5dbaac}.t-exacta{background:#edb415}.t-trio{background:#4381bf}.t-trifecta{background:#eb631e}
+.more{border:0;background:none;padding:0;font-size:14px}.line{opacity:1;margin-bottom:4px}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -111,7 +113,7 @@ const MARKS=['','◎','○','▲','△','☆','注'];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-let db,races=[],cur=null,draft=null,order=[],rname='',page=null,form=null;
+let db,races=[],cur=null,draft=null,order=[],rname='',page=null,form=null,detail=false;
 
 // 枠番(JRA規則)。19頭以上は null
 function frameOf(num,size){
@@ -198,6 +200,7 @@ function chips(r,ids,lab,type){
     return c+(h.scratched?'<span class="warn">取消</span>':'');
   }).join(' ');
 }
+const pill=type=>`<span class="pill t-${BET_TYPES[type]?type:''}">${TYPE_NAME[type]||esc(type)}</span>`;
 function renderBets(){
   const r=cur,lab=kanaLabels(r.horses),bets=r.bets||[];
   if(page==='form'){
@@ -221,9 +224,9 @@ function renderBets(){
   }
   const all=bets.map(b=>({b,...betTotal(b)}));
   const total=l=>`${l.reduce((n,x)=>n+x.points,0)}点 ${yen(l.reduce((n,x)=>n+x.amount,0))}`;
-  $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>買い目</h1></header>
-  <div class="note"><b>合計 ${total(all)}</b>${Object.entries(TYPE_NAME).map(([k,v])=>{const l=all.filter(x=>x.b.type===k);return l.length?`<div class="sub">${v}:${total(l)}</div>`:''}).join('')}</div>
-  ${all.map(({b,points,amount})=>`<div class="row"><div class="grow"><b>${TYPE_NAME[b.type]||esc(b.type)}</b> <span class="sub">${b.method==='box'?'BOX':'通常'}</span>${hasScratched(r,b)?'<div class="warn">⚠ 取消馬を含む</div>':''}<div>${isEach(b.type,b.method)?b.sel.map(c=>`<div>${combo(r,c,lab,b.type)}</div>`).join(''):chips(r,betIds(b),lab,b.type)}</div><div class="sub">${points}点 × ${yen(b.unit)} = ${yen(amount)}</div></div><div class="side"><button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
+  $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>買い目</h1><span style="width:64px;flex:none"></span></header>
+  <div class="note"><b>合計 ${total(all)}</b>${all.length?`<div><button class="more" data-a="bdetail" aria-expanded="${detail}">${detail?'⌄':'›'} 点数詳細</button></div>`:''}${detail?Object.keys(TYPE_NAME).map(k=>{const l=all.filter(x=>x.b.type===k);return l.length?`<div class="sub line">${pill(k)} ${total(l)}</div>`:''}).join(''):''}</div>
+  ${all.map(({b,points,amount})=>`<div class="row"><div class="grow">${pill(b.type)} <span class="sub">${b.method==='box'?'BOX':'通常'}</span>${hasScratched(r,b)?'<div class="warn">⚠ 取消馬を含む</div>':''}<div>${isEach(b.type,b.method)?b.sel.map(c=>`<div>${combo(r,c,lab,b.type)}</div>`).join(''):chips(r,betIds(b),lab,b.type)}</div><div class="sub">${points}点 × ${yen(b.unit)} = ${yen(amount)}</div></div><div class="side"><button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
   <div class="bar"><button class="p" data-a="badd">買い目を追加</button></div>`;
 }
 function showSum(){
@@ -233,7 +236,8 @@ function showSum(){
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b||!cur)return;
   const {a,id,v}=b.dataset,r=cur;
-  if(a==='bets')page='list';
+  if(a==='bets'){page='list';detail=false}
+  else if(a==='bdetail')detail=!detail;
   else if(a==='bback')page=page==='form'?'list':null;
   else if(a==='badd'){form={id:null,type:'win',method:'normal',unit:100,ids:[],combos:[],cols:emptyCols('win')};page='form'}
   else if(a==='bedit'){const x=r.bets.find(y=>y.id===id);const each=isEach(x.type,x.method),one=each&&x.sel.length===1;form={id,type:x.type,method:x.method||'normal',unit:x.unit,ids:each?[]:[...betIds(x)],combos:each&&!one?x.sel.map(c=>[...c]):[],cols:one?x.sel[0].map(i=>[i]):emptyCols(x.type)};page='form'}
@@ -270,7 +274,7 @@ document.addEventListener('click',e=>{
     const n={id:form.id||uid(),...f,unit};
     r.bets=form.id?r.bets.map(x=>x.id===n.id?n:x):[...(r.bets||[]),n];save(r);page='list';
   }else return;
-  const y=['bpick','bcol','bpush','bstep','btype','bmethod','bcut'].includes(a)?scrollY:0;render();scrollTo(0,y);
+  const y=['bdetail','bpick','bcol','bpush','bstep','btype','bmethod','bcut'].includes(a)?scrollY:0;render();scrollTo(0,y);
 });
 document.addEventListener('input',e=>{if(e.target.id==='unit'){form.unit=e.target.value;showSum()}});
 
