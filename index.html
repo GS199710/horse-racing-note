@@ -165,12 +165,12 @@ function chip(r,h,lab){
 }
 const byOrder=r=>(a,b)=>(fixed(r)?(a.num||999)-(b.num||999):0)||a.name.localeCompare(b.name,'ja');
 const picked=(r,ids)=>r.horses.filter(h=>ids.includes(h.id)).sort(byOrder(r));
-// 枠順確定後の単勝・複勝は馬名も表示(単勝1頭はフルネーム、ほかは下に半角3文字)
+// 枠順確定後の単勝・複勝は馬名も表示(1頭だけならフルネーム、ほかは下に半角3文字)
 function chips(r,ids,lab,type){
   return picked(r,ids).map(h=>{
     let c=chip(r,h,lab);
     if(fixed(r)&&h.num){
-      if(type==='win'&&ids.length===1)c+=` <b>${esc(h.name)}</b>`;
+      if((type==='win'||type==='place')&&ids.length===1)c+=` <b>${esc(h.name)}</b>`;
       else if(type==='win'||type==='place')c=`<span class="stack">${c}<small>${esc(halfKana([...h.name.normalize('NFKC').trim()].slice(0,3).join('')))}</small></span>`;
     }
     return c+(h.scratched?'<span class="warn">取消</span>':'');
