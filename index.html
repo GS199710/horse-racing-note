@@ -46,6 +46,7 @@ button.icon{width:44px;height:44px;flex:none;padding:0;display:grid;place-items:
 button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left}button.pick.on{background:#dcefdc}
 .box{width:28px;height:28px;border:2px solid var(--turf);display:grid;place-items:center;flex:none}
 .bar.col{flex-direction:column;gap:6px}.money{display:flex;align-items:center;gap:6px}.money input{flex:1;min-width:0}.space{height:170px}
+.stack{display:inline-block;width:32px;vertical-align:top;margin-right:6px;text-align:center}.stack .chip{display:block;width:32px;padding:2px 0}.stack small{display:block;font-size:10px;line-height:1.4;white-space:nowrap}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -164,7 +165,17 @@ function chip(r,h,lab){
 }
 const byOrder=r=>(a,b)=>(fixed(r)?(a.num||999)-(b.num||999):0)||a.name.localeCompare(b.name,'ja');
 const picked=(r,ids)=>r.horses.filter(h=>ids.includes(h.id)).sort(byOrder(r));
-const chips=(r,ids,lab)=>picked(r,ids).map(h=>chip(r,h,lab)+(h.scratched?'<span class="warn">取消</span>':'')).join(' ');
+// 枠順確定後の単勝・複勝は馬名も表示(単勝1頭はフルネーム、ほかは下に半角3文字)
+function chips(r,ids,lab,type){
+  return picked(r,ids).map(h=>{
+    let c=chip(r,h,lab);
+    if(fixed(r)&&h.num){
+      if(type==='win'&&ids.length===1)c+=` <b>${esc(h.name)}</b>`;
+      else if(type==='win'||type==='place')c=`<span class="stack">${c}<small>${esc(halfKana([...h.name.normalize('NFKC').trim()].slice(0,3).join('')))}</small></span>`;
+    }
+    return c+(h.scratched?'<span class="warn">取消</span>':'');
+  }).join(' ');
+}
 function renderBets(){
   const r=cur,lab=kanaLabels(r.horses),bets=r.bets||[];
   if(page==='form'){
@@ -172,7 +183,7 @@ function renderBets(){
     $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>${form.id?'買い目を編集':'買い目を追加'}</h1></header>
     <div class="seg">${Object.entries(TYPE_NAME).map(([k,v])=>`<button data-a="btype" data-v="${k}" class="${form.type===k?'p':''}">${v}</button>`).join('')}</div>
     ${list.map(h=>{const on=form.ids.includes(h.id);return `<button class="row pick ${on?'on':''}" data-a="bpick" data-id="${h.id}" aria-pressed="${on}"><b class="box">${on?'✓':''}</b>${chip(r,h,lab)}<span class="grow">${esc(h.name)}${h.scratched?' <span class="warn">取消</span>':''}</span></button>`}).join('')||'<p class="note">選べる馬がいません。</p>'}
-    <div class="space"></div><div class="bar col"><div>選択:${chips(r,form.ids,lab)||'なし'}</div>
+    <div class="space"></div><div class="bar col"><div>選択:${chips(r,form.ids,lab,form.type)||'なし'}</div>
     <div class="money">1点 <button data-a="bstep" data-v="-100">−</button><input id="unit" inputmode="numeric" value="${esc(form.unit)}" aria-label="1点の金額">円<button data-a="bstep" data-v="100">＋</button></div>
     <div id="sum"></div><button class="p" data-a="bsave">登録</button></div>`;
     return showSum();
@@ -181,7 +192,7 @@ function renderBets(){
   const total=l=>`${l.reduce((n,x)=>n+x.points,0)}点 ${yen(l.reduce((n,x)=>n+x.amount,0))}`;
   $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>買い目</h1></header>
   <div class="note"><b>合計 ${total(all)}</b>${Object.entries(TYPE_NAME).map(([k,v])=>{const l=all.filter(x=>x.b.type===k);return l.length?`<div class="sub">${v}:${total(l)}</div>`:''}).join('')}</div>
-  ${all.map(({b,points,amount})=>`<div class="row"><div class="grow"><b>${TYPE_NAME[b.type]||esc(b.type)}</b> <span class="sub">通常</span>${hasScratched(r,b)?'<div class="warn">⚠ 取消馬を含む</div>':''}<div>${chips(r,betIds(b),lab)}</div><div class="sub">${points}点 × ${yen(b.unit)} = ${yen(amount)}</div></div><div class="side"><button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
+  ${all.map(({b,points,amount})=>`<div class="row"><div class="grow"><b>${TYPE_NAME[b.type]||esc(b.type)}</b> <span class="sub">通常</span>${hasScratched(r,b)?'<div class="warn">⚠ 取消馬を含む</div>':''}<div>${chips(r,betIds(b),lab,b.type)}</div><div class="sub">${points}点 × ${yen(b.unit)} = ${yen(amount)}</div></div><div class="side"><button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
   <div class="bar"><button class="p" data-a="badd">買い目を追加</button></div>`;
 }
 function showSum(){
