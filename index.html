@@ -108,7 +108,7 @@ function render(){
   const d=dups(view);
   const row=h=>{
     const f=frameOf(h.num,r.size),cls=`no ${f?'w'+f:''} ${d.includes(h.num)?'dup':''}`;
-    const mark=h.scratched?'<span class="gap">消</span>':`<span class="mk"><span>${markFace(h.mark)}</span><select data-id="${h.id}" aria-label="印">${MARKS.map(m=>`<option value="${m}" ${m===h.mark?'selected':''}>${m||'- -'}</option>`).join('')}</select></span>`;
+    const mark=h.scratched?'<span class="gap">消</span>':`<span class="mk"><span>${markFace(h.mark)}</span><select data-id="${h.id}" aria-label="印">${MARKS.map(m=>`<option value="${m}" ${m===h.mark?'selected':''}>${m||'--'}</option>`).join('')}</select></span>`;
     if(!ed)return `<div class="row ${h.scratched?'out':''}">${mark}<div class="${cls}">${h.num||''}</div><div class="grow"><b>${esc(h.name)}</b><div class="sub">${f?f+'枠 ':''}${esc(h.jockey)}${h.scratched?' 【出走取消】':''}</div></div></div>`;
     return `<div class="row edit ${h.scratched?'out':''}">${mark}<button class="${cls}" data-a="num" data-id="${h.id}" aria-label="馬番" ${h.scratched?'disabled':''}>${h.num||'-'}</button><div class="grow"><input data-id="${h.id}" data-k="name" value="${esc(h.name)}" aria-label="馬名"><input data-id="${h.id}" data-k="jockey" value="${esc(h.jockey)}" placeholder="騎手名" aria-label="騎手名"></div><div class="side"><button data-a="scratch" data-id="${h.id}">${h.scratched?'取消解除':'出走取消'}</button><button data-a="del" data-id="${h.id}">削除</button></div></div>`;
   };
