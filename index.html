@@ -26,7 +26,11 @@ dialog{width:min(94vw,480px);border:0;border-radius:10px;padding:16px}
 label{display:block;margin-bottom:10px}label input[type=checkbox]{width:24px;min-height:24px;vertical-align:middle}
 .btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
 h1{min-width:0;text-align:center}.row{gap:6px}
-.row select{width:60px;padding:0;-webkit-appearance:none;appearance:none;text-align:center;text-align-last:center}.gap{width:60px;flex:none;text-align:center}
+.mk{position:relative;width:48px;height:48px;flex:none}
+.mk>span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px;border:2px solid #a8a8a8;border-radius:12px;background:#fff;color:#000;font-size:22px;line-height:1}
+.mk i{width:9px;height:4px;background:#444}
+.mk select{position:absolute;inset:0;width:100%;height:100%;opacity:0;-webkit-appearance:none;appearance:none}
+.gap{width:48px;flex:none;text-align:center}
 button.no{width:44px;height:44px;min-height:44px;padding:0;border-radius:0}
 .no.dup{outline:4px solid #e00}.edit input{margin:2px 0;padding:6px}
 .side{display:flex;flex-direction:column;gap:4px}.side button{font-size:13px;min-height:36px;padding:2px 8px;white-space:nowrap}
@@ -90,6 +94,7 @@ function recalc(r){
   }
 }
 
+const markFace=m=>m||'<i></i><i></i>';
 function render(){
   const r=cur;
   if(!r){
@@ -103,7 +108,7 @@ function render(){
   const d=dups(view);
   const row=h=>{
     const f=frameOf(h.num,r.size),cls=`no ${f?'w'+f:''} ${d.includes(h.num)?'dup':''}`;
-    const mark=h.scratched?'<span class="gap">消</span>':`<select data-id="${h.id}" aria-label="印">${MARKS.map(m=>`<option value="${m}" ${m===h.mark?'selected':''}>［${m||'–'}］</option>`).join('')}</select>`;
+    const mark=h.scratched?'<span class="gap">消</span>':`<span class="mk"><span>${markFace(h.mark)}</span><select data-id="${h.id}" aria-label="印">${MARKS.map(m=>`<option value="${m}" ${m===h.mark?'selected':''}>${m||'- -'}</option>`).join('')}</select></span>`;
     if(!ed)return `<div class="row ${h.scratched?'out':''}">${mark}<div class="${cls}">${h.num||''}</div><div class="grow"><b>${esc(h.name)}</b><div class="sub">${f?f+'枠 ':''}${esc(h.jockey)}${h.scratched?' 【出走取消】':''}</div></div></div>`;
     return `<div class="row edit ${h.scratched?'out':''}">${mark}<button class="${cls}" data-a="num" data-id="${h.id}" aria-label="馬番" ${h.scratched?'disabled':''}>${h.num||'-'}</button><div class="grow"><input data-id="${h.id}" data-k="name" value="${esc(h.name)}" aria-label="馬名"><input data-id="${h.id}" data-k="jockey" value="${esc(h.jockey)}" placeholder="騎手名" aria-label="騎手名"></div><div class="side"><button data-a="scratch" data-id="${h.id}">${h.scratched?'取消解除':'出走取消'}</button><button data-a="del" data-id="${h.id}">削除</button></div></div>`;
   };
@@ -251,6 +256,6 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   if(e.target.tagName!=='SELECT')return;
   const h=(draft||cur.horses).find(h=>h.id===e.target.dataset.id);
-  h.mark=e.target.value;if(!draft)save(cur);
+  h.mark=e.target.value;e.target.previousElementSibling.innerHTML=markFace(h.mark);if(!draft)save(cur);
 });
 </script></body></html>
