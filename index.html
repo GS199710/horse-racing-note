@@ -52,7 +52,7 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .stack .chip{height:32px;line-height:26px}.sep{display:inline-block;width:18px;height:32px;vertical-align:top;margin-right:6px}.sep svg{display:block}
 .pill{display:inline-block;min-width:58px;padding:0 10px;border-radius:999px;font-size:14px;font-weight:700;line-height:24px;text-align:center;color:#fff;vertical-align:middle}.t-win{background:#0b51de}.t-place{background:#d93232}.t-quinella{background:#a63fdb}.t-wide{background:#5dbaac}.t-exacta{background:#edb415}.t-trio{background:#4381bf}.t-trifecta{background:#eb631e}
 .more{border:0;background:none;padding:0;font-size:14px}.line{opacity:1;margin-bottom:4px;display:flex;align-items:center;gap:6px;line-height:1}.line .pill{flex:none}
-.row .grow>.pill{min-width:46px;padding:0 8px;font-size:12px;line-height:19px;margin-bottom:5px}
+.head{display:flex;align-items:center;gap:6px;margin-bottom:5px;line-height:1}.head .pill{min-width:46px;padding:0 8px;font-size:12px;line-height:19px}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -227,7 +227,7 @@ function renderBets(){
   const total=l=>`${l.reduce((n,x)=>n+x.points,0)}点 ${yen(l.reduce((n,x)=>n+x.amount,0))}`;
   $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>買い目</h1><span style="width:64px;flex:none"></span></header>
   <div class="note"><b>合計 ${total(all)}</b>${all.length?`<div><button class="more" data-a="bdetail" aria-expanded="${detail}">${detail?'⌄':'›'} 点数詳細</button></div>`:''}${detail?Object.keys(TYPE_NAME).map(k=>{const l=all.filter(x=>x.b.type===k);return l.length?`<div class="sub line">${pill(k)} ${total(l)}</div>`:''}).join(''):''}</div>
-  ${all.map(({b,points,amount})=>`<div class="row"><div class="grow">${pill(b.type)} <span class="sub">${b.method==='box'?'BOX':'通常'}</span>${hasScratched(r,b)?'<div class="warn">⚠ 取消馬を含む</div>':''}<div>${isEach(b.type,b.method)?b.sel.map(c=>`<div>${combo(r,c,lab,b.type)}</div>`).join(''):chips(r,betIds(b),lab,b.type)}</div><div class="sub">${points}点 × ${yen(b.unit)} = ${yen(amount)}</div></div><div class="side"><button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
+  ${all.map(({b,points,amount})=>`<div class="row"><div class="grow"><div class="head">${pill(b.type)}<span class="sub">${b.method==='box'?'BOX':'通常'}</span></div>${hasScratched(r,b)?'<div class="warn">⚠ 取消馬を含む</div>':''}<div>${isEach(b.type,b.method)?b.sel.map(c=>`<div>${combo(r,c,lab,b.type)}</div>`).join(''):chips(r,betIds(b),lab,b.type)}</div><div class="sub">${points}点 × ${yen(b.unit)} = ${yen(amount)}</div></div><div class="side"><button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
   <div class="bar"><button class="p" data-a="badd">買い目を追加</button></div>`;
 }
 function showSum(){
