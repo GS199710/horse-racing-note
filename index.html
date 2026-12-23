@@ -44,6 +44,62 @@ button:disabled{opacity:.4}input[type=file]{font-size:15px}dialog .sub{margin-bo
 button.icon{width:44px;height:44px;flex:none;padding:0;display:grid;place-items:center;background:none;border:0;color:#fff}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
+<script id="betcore">
+// ===== 買い目の計算(画面・保存には触れない)。馬は固有IDで扱う =====
+// 買い目: {id,type,method,unit,sel:[[ID...]...],axis:[],axisPos:[],partners:[],multi}
+const BET_TYPES={win:{n:1},place:{n:1},bracket:{n:2},quinella:{n:2},wide:{n:2},exacta:{n:2,ordered:true},trio:{n:3},trifecta:{n:3,ordered:true}};
+const permutations=a=>a.length<2?[a]:a.flatMap((x,i)=>permutations([...a.slice(0,i),...a.slice(i+1)]).map(p=>[x,...p]));
+// 購入方法を「各欄の候補」に直す。成立しなければ null
+function betSlots(b,n){
+  const all=v=>Array(n).fill(v||[]);
+  if(n===1)return [b.sel?.[0]||[]];
+  if(b.method==='box')return all(b.sel?.[0]);
+  if(b.method==='normal'||b.method==='formation')return b.sel?.length===n?b.sel:null;
+  if(b.method==='nagashi'){
+    const axis=b.axis||[],ordered=BET_TYPES[b.type].ordered&&!b.multi;
+    const pos=ordered?b.axisPos||[]:axis.map((_,i)=>i);
+    if(!axis.length||axis.length>=n||pos.length!==axis.length||new Set(pos).size!==pos.length||pos.some(p=>!(p>=0&&p<n)))return null;
+    const slots=all(b.partners);axis.forEach((x,i)=>slots[pos[i]]=[x]);
+    return slots;
+  }
+  return null;
+}
+// canZorome: 枠連のゾロ目が成立する枠かどうか(枠連は sel に枠番を入れる)
+function betCombos(b,canZorome=()=>false){
+  const t=BET_TYPES[b.type],slots=t&&betSlots(b,t.n);
+  if(!slots)return [];
+  let list=slots.reduce((acc,s)=>acc.flatMap(c=>[...new Set(s)].map(x=>[...c,x])),[[]]);
+  list=list.filter(c=>new Set(c).size===c.length||(b.type==='bracket'&&b.method!=='box'&&canZorome(c[0])));
+  if(b.method==='nagashi'&&b.multi&&t.ordered)list=list.flatMap(permutations);
+  if(!t.ordered)list=list.map(c=>[...c].sort());
+  return [...new Map(list.map(c=>[JSON.stringify(c),c])).values()];
+}
+const validUnit=u=>Number.isInteger(u)&&u>=100&&u%100===0;
+function betTotal(b,canZorome){
+  const points=betCombos(b,canZorome).length,unit=b.unit??100;
+  return {points,amount:validUnit(unit)?points*unit:0};
+}
+// ----- 半角カナ表示(表示専用) -----
+const KANA_FULL='アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンァィゥェォッャュョヮヵヶー・\u3099\u309a';
+const KANA_HALF='ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝｧｨｩｪｫｯｬｭｮﾜｶｹｰ･ﾞﾟ';
+const halfKana=s=>[...s.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96)).normalize('NFD')].map(c=>{const i=KANA_FULL.indexOf(c);return i<0?c:KANA_HALF[i]}).join('');
+// 戻り値: Map(馬ID → 重複のない表示名)
+function kanaLabels(horses){
+  const list=horses.map(h=>({id:h.id,c:[...String(h.name||'').normalize('NFKC').trim()],len:3}));
+  const label=x=>halfKana(x.c.slice(0,x.len).join('').normalize('NFC'))||'?';
+  for(let changed=true;changed;){
+    changed=false;
+    const count={};list.forEach(x=>{const k=label(x);count[k]=(count[k]||0)+1});
+    list.filter(x=>count[label(x)]>1&&x.len<x.c.length).forEach(x=>{x.len++;changed=true});
+  }
+  const used=new Set(),out=new Map();
+  for(const x of list){
+    let k=label(x);for(let i=2;used.has(k);i++)k=label(x)+i;
+    used.add(k);out.set(x.id,k);
+  }
+  return out;
+}
+</script>
 <script>
 const MARKS=['','◎','○','▲','△','☆','注'];
 const $=s=>document.querySelector(s);
