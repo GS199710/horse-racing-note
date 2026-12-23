@@ -65,35 +65,39 @@ open.onsuccess=()=>{db=open.result;tx('readonly').getAll().onsuccess=e=>{races=e
 
 const active=r=>r.horses.filter(h=>!h.scratched);
 // 通常一覧に出す馬の判定。買い目の対象・自動削除もこの関数を基準にする(紐付けは horse.id)
-const isListed=(r,h)=>!r.size||!!h.num;
+// fixed=枠順確定(馬番が1頭以上)。r.size は枠番を計算した頭数(未計算なら null)
+const fixed=r=>r.horses.some(h=>h.num);
+const isListed=(r,h)=>!fixed(r)||!!h.num;
 // 出走する馬(表示対象で、出走取消でない)
 const entries=r=>r.horses.filter(h=>isListed(r,h)&&!h.scratched);
 const dups=r=>{const n=r.horses.map(h=>h.num).filter(Boolean);return [...new Set(n.filter((x,i)=>n.indexOf(x)!==i))]};
-// 確定できる条件:回避以外の全馬に馬番があり、馬番が1から連番
+// 枠番を計算できる条件:番号のある馬が2〜18頭で、1から重複・欠番なし
 function ready(r){
   const n=r.horses.filter(h=>h.num).map(h=>h.num);
-  return active(r).length>0&&active(r).every(h=>h.num)&&!dups(r).length&&n.length<=18&&Math.max(...n)===n.length;
+  return n.length>1&&n.length<=18&&!dups(r).length&&Math.max(...n)===n.length;
 }
 const count=r=>r.horses.filter(h=>h.num).length;
+// 全出走馬に番号がそろった時だけ自動で確認する(途中の確定は画面のボタンから)
 function tryFix(r){
-  if(!r.size&&ready(r)&&confirm(`全馬の馬番がそろいました。${count(r)}頭で枠番を確定しますか?`))r.size=count(r);
+  if(!r.size&&ready(r)&&active(r).every(h=>h.num)&&confirm(`全馬の馬番がそろいました。${count(r)}頭で枠番を確定しますか?`))r.size=count(r);
 }
 function recalc(r){
+  if(!fixed(r)){r.size=null;return}
   if(!r.size)return tryFix(r);
-  if(confirm('枠番を再計算しますか?\n「キャンセル」なら今の枠順のまま保存します。')){
+  if(confirm('枠番を再計算しますか?\n「キャンセル」なら今の枠割りのまま保存します。')){
     r.size=ready(r)?count(r):null;
-    if(!r.size)alert('馬番が未入力・重複・欠番のため、枠番を未確定に戻しました。');
+    if(!r.size)alert('番号が1頭分のみ、または重複・欠番があるため、枠番は表示しません。');
   }
 }
 
 function render(){
   const r=cur;
   if(!r){
-    $('#app').innerHTML=`<header><h1>レース一覧</h1></header>`+(races.map(x=>`<div class="sw"><button class="del" data-a="rdel" data-id="${x.id}">削除</button><div class="row item" data-a="go" data-id="${x.id}"><div class="grow"><b>${esc(x.name)}</b><div class="sub">${entries(x).length}頭 / ${x.size?'枠順確定':x.horses.some(h=>h.num)?'馬番入力中':'馬番未登録'}</div></div></div></div>`).join('')||'<p class="note">レースを追加して始めましょう。</p>')+`<div class="bar"><button class="p" data-a="race">＋レースを追加</button></div>`;
+    $('#app').innerHTML=`<header><h1>レース一覧</h1></header>`+(races.map(x=>`<div class="sw"><button class="del" data-a="rdel" data-id="${x.id}">削除</button><div class="row item" data-a="go" data-id="${x.id}"><div class="grow"><b>${esc(x.name)}</b><div class="sub">${entries(x).length}頭 / ${fixed(x)?'枠順確定':'枠順確定前'}</div></div></div></div>`).join('')||'<p class="note">レースを追加して始めましょう。</p>')+`<div class="bar"><button class="p" data-a="race">＋レースを追加</button></div>`;
     return;
   }
   const ed=!!draft,hs=ed?draft:r.horses,view={horses:hs};
-  const byNum=(r.sort??(r.size?'num':'kana'))==='num';
+  const byNum=(r.sort??(fixed(r)?'num':'kana'))==='num';
   const list=ed?order.map(id=>hs.find(h=>h.id===id)).filter(Boolean)
     :hs.filter(h=>isListed(r,h)).sort((a,b)=>a.scratched-b.scratched||(byNum?(a.num||999)-(b.num||999):0)||a.name.localeCompare(b.name,'ja'));
   const d=dups(view);
@@ -104,11 +108,11 @@ function render(){
     return `<div class="row edit ${h.scratched?'out':''}">${mark}<button class="${cls}" data-a="num" data-id="${h.id}" aria-label="馬番" ${h.scratched?'disabled':''}>${h.num||'-'}</button><div class="grow"><input data-id="${h.id}" data-k="name" value="${esc(h.name)}" aria-label="馬名"><input data-id="${h.id}" data-k="jockey" value="${esc(h.jockey)}" placeholder="騎手名" aria-label="騎手名"></div><div class="side"><button data-a="scratch" data-id="${h.id}">${h.scratched?'取消解除':'出走取消'}</button><button data-a="del" data-id="${h.id}">削除</button></div></div>`;
   };
   $('#app').innerHTML=`<header><button data-a="back">戻る</button>${ed?`<input id="rname" value="${esc(rname)}" aria-label="レース名" style="flex:1;min-width:0">`:`<h1>${esc(r.name)}</h1>`}<button data-a="${ed?'done':'edit'}">${ed?'完了':'編集'}</button></header>
-  <div class="note">${r.size?`<b>枠順確定(${r.size}頭立て)</b>`:'<b>枠順確定前</b>'}、出走 ${entries({size:r.size,horses:hs}).length}頭
+  <div class="note"><b>${fixed(view)?'枠順確定':'枠順確定前'}</b>${fixed(view)?(r.size?`(枠番:${r.size}頭立て)`:'(枠番未計算)'):''}、出走 ${entries({size:r.size,horses:hs}).length}頭
   ${d.length?`<div class="warn">馬番 ${d.join('、')} が重複しています</div>`:''}
   ${!ed&&r.horses.some(h=>!isListed(r,h))?`<div class="sub">馬番のない${r.horses.filter(h=>!isListed(r,h)).length}頭は非表示です(編集で表示)</div>`:''}
   ${ed?'<div class="sub">番号の四角をタップで設定・解除(解除は大きい番号から)</div>':`<div class="seg"><button data-a="sort" data-v="kana" class="${byNum?'':'p'}">五十音順</button><button data-a="sort" data-v="num" class="${byNum?'p':''}" ${r.horses.some(h=>h.num)?'':'disabled'}>馬番順</button></div>`}
-  ${!ed&&!r.size&&ready(r)?'<div><button class="p" data-a="fix">枠番を確定する</button></div>':''}</div>
+  ${!ed&&!r.size&&ready(r)?`<div><button class="p" data-a="fix">番号のある${count(r)}頭で枠番を計算</button></div>`:''}</div>
   ${list.map(row).join('')}
   ${ed?'<div class="note"><button class="p" style="width:100%;font-size:24px" data-a="plus" aria-label="馬を追加">＋</button></div>':r.horses.length?'':'<div class="bar"><button class="p" data-a="horse">馬を追加</button><button data-a="paste">テキストから登録</button></div>'}`;
 }
@@ -183,7 +187,7 @@ document.addEventListener('click',e=>{
   if(a==='go'){cur=races.find(x=>x.id===id);render();scrollTo(0,0)}
   if(a==='back'){if(draft&&!confirm('編集内容を保存せずに戻りますか?'))return;cur=draft=null;render()}
   if(a==='edit'){
-    const byNum=(cur.sort??(cur.size?'num':'kana'))==='num';
+    const byNum=(cur.sort??(fixed(cur)?'num':'kana'))==='num';
     order=[...cur.horses].sort((x,y)=>x.scratched-y.scratched||(byNum?(x.num||999)-(y.num||999):0)||x.name.localeCompare(y.name,'ja')).map(h=>h.id);
     draft=cur.horses.map(h=>({...h}));rname=cur.name;render();
   }
@@ -207,7 +211,7 @@ document.addEventListener('click',e=>{
   if(a==='horse')horseDialog();
   if(a==='paste')pasteDialog();
   if(a==='sort'){cur.sort=b.dataset.v;save(cur);render()}
-  if(a==='fix'){tryFix(cur);save(cur);render()}
+  if(a==='fix'){cur.size=count(cur);save(cur);render()}
 });
 // 一覧のスワイプと長押し
 function askDelete(id){
