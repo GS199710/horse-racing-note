@@ -40,6 +40,7 @@ button.no{width:44px;height:44px;min-height:44px;padding:0;border-radius:0}
 .open .item{transform:translateX(-96px)}
 button.del{position:absolute;right:0;top:0;bottom:0;width:96px;border:0;border-radius:0;background:#c8161d;color:#fff;font-weight:700;visibility:hidden}
 .open .del{visibility:visible}button.red{background:#c8161d;border-color:#c8161d;color:#fff}
+button:disabled{opacity:.4}input[type=file]{font-size:15px}dialog .sub{margin-bottom:10px}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script>
@@ -98,7 +99,7 @@ const markFace=m=>m||'<i></i><i></i>';
 function render(){
   const r=cur;
   if(!r){
-    $('#app').innerHTML=`<header><h1>レース一覧</h1></header>`+(races.map(x=>`<div class="sw"><button class="del" data-a="rdel" data-id="${x.id}">削除</button><div class="row item" data-a="go" data-id="${x.id}"><div class="grow"><b>${esc(x.name)}</b><div class="sub">${entries(x).length}頭 / ${fixed(x)?'枠順確定':'枠順確定前'}</div></div></div></div>`).join('')||'<p class="note">レースを追加して始めましょう。</p>')+`<div class="bar"><button class="p" data-a="race">＋レースを追加</button></div>`;
+    $('#app').innerHTML=`<header><h1>レース一覧</h1><button data-a="backup">バックアップ</button></header>`+(races.map(x=>`<div class="sw"><button class="del" data-a="rdel" data-id="${x.id}">削除</button><div class="row item" data-a="go" data-id="${x.id}"><div class="grow"><b>${esc(x.name)}</b><div class="sub">${entries(x).length}頭 / ${fixed(x)?'枠順確定':'枠順確定前'}</div></div></div></div>`).join('')||'<p class="note">レースを追加して始めましょう。</p>')+`<div class="bar"><button class="p" data-a="race">＋レースを追加</button></div>`;
     return;
   }
   const ed=!!draft,hs=ed?draft:r.horses,view={horses:hs};
@@ -212,12 +213,98 @@ document.addEventListener('click',e=>{
   if(a==='scratch'){h.scratched=!h.scratched;render()}
   if(a==='del'&&(!h.name||confirm(`${h.name}のデータを削除しますか?(出走取消とは別です)`))){draft=draft.filter(x=>x!==h);render()}
   if(a==='race')raceDialog();
+  if(a==='backup')backupDialog();
   if(a==='rdel')askDelete(id);
   if(a==='horse')horseDialog();
   if(a==='paste')pasteDialog();
   if(a==='sort'){cur.sort=b.dataset.v;save(cur);render()}
   if(a==='fix'){cur.size=count(cur);save(cur);render()}
 });
+// ===== バックアップ =====
+const APP='keiba-note',FORMAT=1;
+const makeBackup=()=>JSON.stringify({app:APP,format:FORMAT,exportedAt:new Date().toISOString(),races});
+const stamp=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','-');
+function exportFile(name){
+  const file=new File([makeBackup()],name,{type:'application/json'});
+  const download=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)};
+  if(navigator.canShare?.({files:[file]}))navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError')download()});
+  else download();
+}
+// 検査。問題があれば例外。買い目の形式が決まったら中身の検査をここに足す
+function readBackup(text){
+  const fail=m=>{throw new Error(m)};
+  let d;try{d=JSON.parse(text)}catch{fail('JSONとして読めません')}
+  if(d?.app!==APP)fail('このアプリのバックアップではありません');
+  if(d.format!==FORMAT)fail('対応していない形式です');
+  if(!Array.isArray(d.races))fail('レース情報がありません');
+  const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  const text1=x=>typeof x==='string'&&x.trim()!=='';
+  const posInt=x=>Number.isInteger(x)&&x>0;
+  const ids=new Set();
+  const id=(x,what)=>{if(typeof x!=='string'||!/^[A-Za-z0-9_-]+$/.test(x))fail(what+'IDが不正です');if(ids.has(what+x))fail(what+'IDが重複しています');ids.add(what+x)};
+  for(const r of d.races){
+    if(!obj(r))fail('レース情報が不正です');
+    id(r.id,'レース');
+    if(!text1(r.name)||!Array.isArray(r.horses))fail('レースの必須項目がありません');
+    if(!(r.size===null||(posInt(r.size)&&r.size<=18)))fail('枠番の頭数が不正です');
+    if(![undefined,'num','kana'].includes(r.sort))fail('並び順が不正です');
+    for(const h of r.horses){
+      if(!obj(h))fail('馬の情報が不正です');
+      id(h.id,'馬');
+      if(!text1(h.name)||typeof h.jockey!=='string'||typeof h.scratched!=='boolean'||!MARKS.includes(h.mark)||!(h.num===null||posInt(h.num)))fail(`馬の必須項目が不正です(${r.name})`);
+    }
+    if(r.bets!==undefined){
+      if(!Array.isArray(r.bets)||!r.bets.every(obj))fail('買い目の情報が不正です');
+      r.bets.forEach(b=>{if(b.id!==undefined)id(b.id,'買い目')});
+    }
+  }
+  return d;
+}
+// 全体を置き換える。1件でも失敗したら削除も含めて取り消す
+function writeAll(list){
+  return new Promise((ok,ng)=>{
+    const t=db.transaction('races','readwrite'),st=t.objectStore('races');
+    t.oncomplete=ok;t.onabort=()=>ng(t.error);
+    try{st.clear();list.forEach(r=>st.add(r))}catch(e){t.abort()}
+  });
+}
+const summary=l=>`${l.length}レース・${l.reduce((n,r)=>n+r.horses.length,0)}頭`;
+// ID順に並べて内容を比べる
+const same=l=>JSON.stringify([...l].sort((a,b)=>a.id<b.id?-1:1));
+function backupDialog(){
+  dialog(`<b>バックアップ</b><p>現在のデータ:${summary(races)}</p>`,[
+    ['書き出す',()=>{try{readBackup(makeBackup())}catch(e){alert('注意:現在のデータに復元できない項目があります。'+e.message)}exportFile(`keiba-backup-${stamp()}.json`);return false},'p'],
+    ['復元する',()=>{$('#dlg').close();restoreDialog();return false}]]);
+}
+function restoreDialog(){
+  let next=null,safe=!races.length,run;
+  const pick=id=>`<input type="file" id="${id}" accept=".json,application/json">`;
+  dialog(`<b>復元(全データを置き換え)</b>
+  <label>1. 復元するファイルを選ぶ${pick('f1')}</label><div id="m1" class="sub"></div>
+  ${races.length?`<p>2. 今のデータを書き出して「ファイル」に保存<br><button id="ex">現在のデータを書き出す</button></p>
+  <label>3. 今保存したファイルを選んで確認${pick('f2')}</label><div id="m2" class="sub"></div>`:''}`,
+  [['復元する',()=>{
+    if(!confirm(`現在の${summary(races)}を、${summary(next)}で上書きします。よいですか?`))return false;
+    writeAll(next).then(()=>{races=next;cur=draft=null;render();alert('復元しました')},()=>alert('復元に失敗しました。データは元のままです。'));
+  },'red']]);
+  run=$('#dlg .btns button:last-child');
+  const update=()=>run.disabled=!(next&&safe);update();
+  $('#f1').onchange=async e=>{
+    next=null;update();const f=e.target.files[0];if(!f)return;
+    try{next=readBackup(await f.text()).races;$('#m1').textContent='読み込みOK:'+summary(next)}
+    catch(err){$('#m1').textContent='使えません:'+err.message}
+    update();
+  };
+  if(!races.length)return;
+  $('#ex').onclick=()=>exportFile(`keiba-before-restore-${stamp()}.json`);
+  $('#f2').onchange=async e=>{
+    safe=false;update();const f=e.target.files[0];if(!f)return;
+    try{safe=same(JSON.parse(await f.text()).races)===same(races)}catch{}
+    $('#m2').textContent=safe?'保存を確認できました':'今のデータと一致しません';
+    update();
+  };
+}
+
 // 一覧のスワイプと長押し
 function askDelete(id){
   const x=races.find(y=>y.id===id);
