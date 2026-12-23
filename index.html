@@ -26,7 +26,7 @@ dialog{width:min(94vw,480px);border:0;border-radius:10px;padding:16px}
 label{display:block;margin-bottom:10px}label input[type=checkbox]{width:24px;min-height:24px;vertical-align:middle}
 .btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
 h1{min-width:0;text-align:center}.row{gap:6px}
-.row select{width:52px;padding:4px}.gap{width:52px;flex:none;text-align:center}
+.row select{width:60px;padding:0;-webkit-appearance:none;appearance:none;text-align:center;text-align-last:center}.gap{width:60px;flex:none;text-align:center}
 button.no{width:44px;height:44px;min-height:44px;padding:0;border-radius:0}
 .no.dup{outline:4px solid #e00}.edit input{margin:2px 0;padding:6px}
 .side{display:flex;flex-direction:column;gap:4px}.side button{font-size:13px;min-height:36px;padding:2px 8px;white-space:nowrap}
@@ -103,7 +103,7 @@ function render(){
   const d=dups(view);
   const row=h=>{
     const f=frameOf(h.num,r.size),cls=`no ${f?'w'+f:''} ${d.includes(h.num)?'dup':''}`;
-    const mark=h.scratched?'<span class="gap">消</span>':`<select data-id="${h.id}" aria-label="印">${MARKS.map(m=>`<option ${m===h.mark?'selected':''}>${m}</option>`).join('')}</select>`;
+    const mark=h.scratched?'<span class="gap">消</span>':`<select data-id="${h.id}" aria-label="印">${MARKS.map(m=>`<option value="${m}" ${m===h.mark?'selected':''}>［${m||'–'}］</option>`).join('')}</select>`;
     if(!ed)return `<div class="row ${h.scratched?'out':''}">${mark}<div class="${cls}">${h.num||''}</div><div class="grow"><b>${esc(h.name)}</b><div class="sub">${f?f+'枠 ':''}${esc(h.jockey)}${h.scratched?' 【出走取消】':''}</div></div></div>`;
     return `<div class="row edit ${h.scratched?'out':''}">${mark}<button class="${cls}" data-a="num" data-id="${h.id}" aria-label="馬番" ${h.scratched?'disabled':''}>${h.num||'-'}</button><div class="grow"><input data-id="${h.id}" data-k="name" value="${esc(h.name)}" aria-label="馬名"><input data-id="${h.id}" data-k="jockey" value="${esc(h.jockey)}" placeholder="騎手名" aria-label="騎手名"></div><div class="side"><button data-a="scratch" data-id="${h.id}">${h.scratched?'取消解除':'出走取消'}</button><button data-a="del" data-id="${h.id}">削除</button></div></div>`;
   };
