@@ -47,6 +47,7 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .box{width:28px;height:28px;border:2px solid var(--turf);display:grid;place-items:center;flex:none}
 .bar.col{flex-direction:column;gap:6px}.money{display:flex;align-items:center;gap:6px}.money input{flex:1;min-width:0}.space{height:170px}
 .stack{display:inline-block;width:32px;vertical-align:top;margin-right:6px;text-align:center}.stack .chip{display:block;width:32px;padding:2px 0}.stack small{display:block;font-size:10px;line-height:1.4;white-space:nowrap}
+.seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 0 25%}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -71,9 +72,11 @@ function betSlots(b,n){
 }
 // canZorome: 枠連のゾロ目が成立する枠かどうか(枠連は sel に枠番を入れる)
 function betCombos(b,canZorome=()=>false){
-  const t=BET_TYPES[b.type],slots=t&&betSlots(b,t.n);
-  if(!slots)return [];
-  let list=slots.reduce((acc,s)=>acc.flatMap(c=>[...new Set(s)].map(x=>[...c,x])),[[]]);
+  const t=BET_TYPES[b.type];
+  const each=t&&t.n>1&&b.method==='normal';
+  const slots=t&&!each&&betSlots(b,t.n);
+  if(!each&&!slots)return [];
+  let list=each?(b.sel||[]).filter(c=>c.length===t.n):slots.reduce((acc,s)=>acc.flatMap(c=>[...new Set(s)].map(x=>[...c,x])),[[]]);
   list=list.filter(c=>new Set(c).size===c.length||(b.type==='bracket'&&b.method!=='box'&&canZorome(c[0])));
   if(b.method==='nagashi'&&b.multi&&t.ordered)list=list.flatMap(permutations);
   if(!t.ordered)list=list.map(c=>[...c].sort());
@@ -155,7 +158,12 @@ function recalc(r){
 
 const markFace=m=>m||'<i></i><i></i>';
 // ===== 買い目(単勝・複勝) =====
-const TYPE_NAME={win:'単勝',place:'複勝'};
+const TYPE_NAME={win:'単勝',place:'複勝',quinella:'馬連',wide:'ワイド',exacta:'馬単',trio:'3連複',trifecta:'3連単'};
+const isEach=(type,method)=>BET_TYPES[type].n>1&&method!=='box';
+const combo=(r,ids,lab,type)=>(BET_TYPES[type].ordered?ids.map(id=>r.horses.find(h=>h.id===id)):picked(r,ids)).map(h=>chips(r,[h.id],lab,type)).join(BET_TYPES[type].ordered?' ＞ ':' － ');
+const formBet=()=>({type:form.type,method:BET_TYPES[form.type].n>1?form.method:'normal',sel:isEach(form.type,form.method)?form.combos:[form.ids]});
+// 買い目から馬を外す。通常は該当する組ごと、ほかは選択馬から除く
+const without=(b,lost)=>({...b,sel:isEach(b.type,b.method)?b.sel.filter(c=>!c.some(lost)):b.sel.map(l=>l.filter(id=>!lost(id)))});
 const yen=n=>n.toLocaleString('ja-JP')+'円';
 const betIds=b=>b.sel.flat();
 const hasScratched=(r,b)=>betIds(b).some(id=>r.horses.find(h=>h.id===id)?.scratched);
@@ -179,11 +187,15 @@ function chips(r,ids,lab,type){
 function renderBets(){
   const r=cur,lab=kanaLabels(r.horses),bets=r.bets||[];
   if(page==='form'){
-    const list=r.horses.filter(h=>(isListed(r,h)&&!h.scratched)||form.ids.includes(h.id)).sort(byOrder(r));
+    const t=BET_TYPES[form.type],each=isEach(form.type,form.method);
+    const list=r.horses.filter(h=>(isListed(r,h)&&!h.scratched)||(!each&&form.ids.includes(h.id))).sort(byOrder(r));
+    const tabs=(act,cur2,items)=>`<div class="seg wrap">${items.map(([k,v])=>`<button data-a="${act}" data-v="${k}" class="${cur2===k?'p':''}">${v}</button>`).join('')}</div>`;
     $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>${form.id?'買い目を編集':'買い目を追加'}</h1></header>
-    <div class="seg">${Object.entries(TYPE_NAME).map(([k,v])=>`<button data-a="btype" data-v="${k}" class="${form.type===k?'p':''}">${v}</button>`).join('')}</div>
-    ${list.map(h=>{const on=form.ids.includes(h.id);return `<button class="row pick ${on?'on':''}" data-a="bpick" data-id="${h.id}" aria-pressed="${on}"><b class="box">${on?'✓':''}</b>${chip(r,h,lab)}<span class="grow">${esc(h.name)}${h.scratched?' <span class="warn">取消</span>':''}</span></button>`}).join('')||'<p class="note">選べる馬がいません。</p>'}
-    <div class="space"></div><div class="bar col"><div>選択:${chips(r,form.ids,lab,form.type)||'なし'}</div>
+    ${tabs('btype',form.type,Object.entries(TYPE_NAME))}${t.n>1?tabs('bmethod',form.method,[['normal','通常'],['box','BOX']]):''}
+    ${each?`<div class="note sub">${t.n}頭を${t.ordered?'着順どおりに':''}タップすると1組追加</div>`:''}
+    ${list.map(h=>{const k=form.ids.indexOf(h.id),on=k>=0;return `<button class="row pick ${on?'on':''}" data-a="bpick" data-id="${h.id}" aria-pressed="${on}"><b class="box">${on?(each&&t.ordered?k+1:'✓'):''}</b>${chip(r,h,lab)}<span class="grow">${esc(h.name)}${h.scratched?' <span class="warn">取消</span>':''}</span></button>`}).join('')||'<p class="note">選べる馬がいません。</p>'}
+    ${each?form.combos.map((c,k)=>`<div class="row"><span class="grow">${combo(r,c,lab,form.type)}</span><button data-a="bcut" data-v="${k}" aria-label="この組を削除">×</button></div>`).join(''):''}
+    <div class="space"></div><div class="bar col"><div>選択:${(each?form.ids.length&&combo(r,form.ids,lab,form.type):chips(r,form.ids,lab,form.type))||'なし'}</div>
     <div class="money">1点 <button data-a="bstep" data-v="-100">−</button><input id="unit" inputmode="numeric" value="${esc(form.unit)}" aria-label="1点の金額">円<button data-a="bstep" data-v="100">＋</button></div>
     <div id="sum"></div><button class="p" data-a="bsave">登録</button></div>`;
     return showSum();
@@ -192,11 +204,11 @@ function renderBets(){
   const total=l=>`${l.reduce((n,x)=>n+x.points,0)}点 ${yen(l.reduce((n,x)=>n+x.amount,0))}`;
   $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>買い目</h1></header>
   <div class="note"><b>合計 ${total(all)}</b>${Object.entries(TYPE_NAME).map(([k,v])=>{const l=all.filter(x=>x.b.type===k);return l.length?`<div class="sub">${v}:${total(l)}</div>`:''}).join('')}</div>
-  ${all.map(({b,points,amount})=>`<div class="row"><div class="grow"><b>${TYPE_NAME[b.type]||esc(b.type)}</b> <span class="sub">通常</span>${hasScratched(r,b)?'<div class="warn">⚠ 取消馬を含む</div>':''}<div>${chips(r,betIds(b),lab,b.type)}</div><div class="sub">${points}点 × ${yen(b.unit)} = ${yen(amount)}</div></div><div class="side"><button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
+  ${all.map(({b,points,amount})=>`<div class="row"><div class="grow"><b>${TYPE_NAME[b.type]||esc(b.type)}</b> <span class="sub">${b.method==='box'?'BOX':'通常'}</span>${hasScratched(r,b)?'<div class="warn">⚠ 取消馬を含む</div>':''}<div>${isEach(b.type,b.method)?b.sel.map(c=>`<div>${combo(r,c,lab,b.type)}</div>`).join(''):chips(r,betIds(b),lab,b.type)}</div><div class="sub">${points}点 × ${yen(b.unit)} = ${yen(amount)}</div></div><div class="side"><button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
   <div class="bar"><button class="p" data-a="badd">買い目を追加</button></div>`;
 }
 function showSum(){
-  const u=Number(String(form.unit).normalize('NFKC')),n=form.ids.length;
+  const u=Number(String(form.unit).normalize('NFKC')),n=betCombos(formBet()).length;
   $('#sum').innerHTML=validUnit(u)?`<b>${n}点 合計 ${yen(n*u)}</b>`:'<span class="warn">金額は100円単位で入力してください</span>';
 }
 document.addEventListener('click',e=>{
@@ -204,20 +216,37 @@ document.addEventListener('click',e=>{
   const {a,id,v}=b.dataset,r=cur;
   if(a==='bets')page='list';
   else if(a==='bback')page=page==='form'?'list':null;
-  else if(a==='badd'){form={id:null,type:'win',unit:100,ids:[]};page='form'}
-  else if(a==='bedit'){const x=r.bets.find(y=>y.id===id);form={id,type:x.type,unit:x.unit,ids:[...betIds(x)]};page='form'}
+  else if(a==='badd'){form={id:null,type:'win',method:'normal',unit:100,ids:[],combos:[]};page='form'}
+  else if(a==='bedit'){const x=r.bets.find(y=>y.id===id);const each=isEach(x.type,x.method);form={id,type:x.type,method:x.method||'normal',unit:x.unit,ids:each?[]:[...betIds(x)],combos:each?x.sel.map(c=>[...c]):[]};page='form'}
   else if(a==='bdel'){if(!confirm('この買い目を削除しますか?'))return;r.bets=r.bets.filter(x=>x.id!==id);save(r)}
-  else if(a==='btype')form.type=v;
-  else if(a==='bpick')form.ids=form.ids.includes(id)?form.ids.filter(x=>x!==id):[...form.ids,id];
+  else if(a==='btype'||a==='bmethod'){
+    const type=a==='btype'?v:form.type,method=a==='bmethod'?v:form.method;
+    if(type===form.type&&method===form.method)return;
+    const keep=(BET_TYPES[type].n===1&&BET_TYPES[form.type].n===1)||(method==='box'&&form.method==='box');
+    if(!keep){if(form.combos.length&&!confirm('入力中の組は消えます。よいですか?'))return;form.ids=[];form.combos=[]}
+    form.type=type;form.method=method;
+  }
+  else if(a==='bpick'){
+    form.ids=form.ids.includes(id)?form.ids.filter(x=>x!==id):[...form.ids,id];
+    if(isEach(form.type,form.method)&&form.ids.length===BET_TYPES[form.type].n){
+      const f=formBet(),before=betCombos(f).length;
+      if(betCombos({...f,sel:[...form.combos,form.ids]}).length===before)alert('同じ組はすでに追加されています');
+      else form.combos.push(form.ids);
+      form.ids=[];
+    }
+  }
+  else if(a==='bcut')form.combos.splice(Number(v),1);
   else if(a==='bstep')form.unit=Math.max(100,(Math.floor(Number(form.unit)/100)||0)*100+Number(v));
   else if(a==='bsave'){
     const unit=Number(String(form.unit).normalize('NFKC'));
-    if(!form.ids.length)return alert('馬を選んでください');
+    const f=formBet();
+    if(!betCombos(f).length)return alert(isEach(form.type,form.method)?'組を追加してください':`馬を${BET_TYPES[form.type].n}頭以上選んでください`);
+    if(isEach(form.type,form.method)&&form.ids.length&&!confirm('選びかけの馬は登録されません。よいですか?'))return;
     if(!validUnit(unit))return alert('金額は100円単位で入力してください');
-    const n={id:form.id||uid(),type:form.type,method:'normal',unit,sel:[form.ids]};
+    const n={id:form.id||uid(),...f,unit};
     r.bets=form.id?r.bets.map(x=>x.id===n.id?n:x):[...(r.bets||[]),n];save(r);page='list';
   }else return;
-  const y=a==='bpick'||a==='bstep'||a==='btype'?scrollY:0;render();scrollTo(0,y);
+  const y=['bpick','bstep','btype','bmethod','bcut'].includes(a)?scrollY:0;render();scrollTo(0,y);
 });
 document.addEventListener('input',e=>{if(e.target.id==='unit'){form.unit=e.target.value;showSum()}});
 
@@ -260,9 +289,14 @@ function finish(){
   const changed=sig(draft)!==sig(r.horses);
   // 削除された馬と、非表示になる馬(取消馬は除く)を買い目から外す
   const lost=id=>{const h=draft.find(x=>x.id===id);return !h||(!h.scratched&&!isListed({horses:draft},h))};
-  const removed=(r.bets||[]).reduce((n,b)=>n+betIds(b).filter(lost).length,0);
+  let removed=0;
+  const kept=(r.bets||[]).map(b=>{
+    if(!betIds(b).some(lost))return b;
+    const n=without(b,lost),left=betCombos(n).length;
+    removed+=betCombos(b).length-left;return left?n:null;
+  }).filter(Boolean);
   if(removed&&!confirm(`${removed}件の買い目が削除されます。よろしいですか?`)){draft=r.horses.map(h=>({...h}));rname=r.name;return render()}
-  if(removed)r.bets=r.bets.map(b=>({...b,sel:b.sel.map(l=>l.filter(id=>!lost(id)))})).filter(b=>betIds(b).length);
+  if(removed)r.bets=kept;
   r.name=rname.trim();r.horses=draft;draft=null;
   if(changed)recalc(r);else tryFix(r);
   save(r);render();
@@ -387,7 +421,8 @@ function readBackup(text){
     if(r.bets!==undefined){
       if(!Array.isArray(r.bets)||!r.bets.every(obj))fail('買い目の情報が不正です');
       r.bets.forEach(b=>{id(b.id,'買い目');
-        if(!BET_TYPES[b.type]||!validUnit(b.unit)||!Array.isArray(b.sel)||!b.sel.every(l=>Array.isArray(l)&&l.every(x=>typeof x==='string')))fail('買い目の情報が不正です')});
+        if(!BET_TYPES[b.type]||!validUnit(b.unit)||!Array.isArray(b.sel)||!b.sel.every(l=>Array.isArray(l)&&l.every(x=>typeof x==='string')))fail('買い目の情報が不正です');
+        if(![undefined,'normal','box'].includes(b.method)||(isEach(b.type,b.method)&&b.sel.some(l=>l.length!==BET_TYPES[b.type].n)))fail('買い目の情報が不正です')});
     }
   }
   return d;
