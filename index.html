@@ -41,7 +41,7 @@ button.no{width:44px;height:44px;min-height:44px;padding:0;border-radius:0}
 button.del{position:absolute;right:0;top:0;bottom:0;width:96px;border:0;border-radius:0;background:#c8161d;color:#fff;font-weight:700;visibility:hidden}
 .open .del{visibility:visible}button.red{background:#c8161d;border-color:#c8161d;color:#fff}
 button:disabled{opacity:.4}input[type=file]{font-size:15px}dialog .sub{margin-bottom:10px}
-button.icon{width:64px;height:44px;flex:none;padding:0;display:grid;place-items:center;background:none;border:0;color:#fff}
+button.icon{width:44px;height:44px;flex:none;padding:0;display:grid;place-items:center;background:none;border:0;color:#fff}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script>
@@ -100,7 +100,7 @@ const markFace=m=>m||'<i></i><i></i>';
 function render(){
   const r=cur;
   if(!r){
-    $('#app').innerHTML=`<header><span style="width:64px;flex:none"></span><h1>レース一覧</h1><button class="icon" data-a="backup" aria-label="バックアップ" title="バックアップ"><svg width="64" height="44" viewBox="0 0 64 44" aria-hidden="true"><rect width="64" height="44" rx="8" fill="#fff"/><text x="32" y="15" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="12" textLength="52" lengthAdjust="spacingAndGlyphs" fill="#14532d">BACKUP</text><path d="M32 19v13M26 27l6 6 6-6M18 33v3q0 4 4 4h20q4 0 4-4v-3" fill="none" stroke="#14532d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></header>`+(races.map(x=>`<div class="sw"><button class="del" data-a="rdel" data-id="${x.id}">削除</button><div class="row item" data-a="go" data-id="${x.id}"><div class="grow"><b>${esc(x.name)}</b><div class="sub">${entries(x).length}頭 / ${fixed(x)?'枠順確定':'枠順確定前'}</div></div></div></div>`).join('')||'<p class="note">レースを追加して始めましょう。</p>')+`<div class="bar"><button class="p" data-a="race">＋レースを追加</button></div>`;
+    $('#app').innerHTML=`<header><span style="width:44px;flex:none"></span><h1>レース一覧</h1><button class="icon" data-a="backup" aria-label="バックアップ" title="バックアップ"><svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="8" fill="#fff"/><text x="22" y="15" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="11" textLength="38" lengthAdjust="spacingAndGlyphs" fill="#14532d">BACKUP</text><path d="M22 19v13M16 27l6 6 6-6M9 33v3q0 4 4 4h18q4 0 4-4v-3" fill="none" stroke="#14532d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></header>`+(races.map(x=>`<div class="sw"><button class="del" data-a="rdel" data-id="${x.id}">削除</button><div class="row item" data-a="go" data-id="${x.id}"><div class="grow"><b>${esc(x.name)}</b><div class="sub">${entries(x).length}頭 / ${fixed(x)?'枠順確定':'枠順確定前'}</div></div></div></div>`).join('')||'<p class="note">レースを追加して始めましょう。</p>')+`<div class="bar"><button class="p" data-a="race">＋レースを追加</button></div>`;
     return;
   }
   const ed=!!draft,hs=ed?draft:r.horses,view={horses:hs};
