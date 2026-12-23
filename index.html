@@ -45,9 +45,10 @@ button.icon{width:44px;height:44px;flex:none;padding:0;display:grid;place-items:
 .chip{display:inline-block;min-width:32px;padding:2px 6px;border:1px solid #777;text-align:center;font-weight:700;background:#fff;color:#000}
 button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left}button.pick.on{background:#dcefdc}
 .box{width:28px;height:28px;border:2px solid var(--turf);display:grid;place-items:center;flex:none}
-.bar.col{flex-direction:column;gap:6px}.money{display:flex;align-items:center;gap:6px}.money input{flex:1;min-width:0}.space{height:170px}
+.bar.col{flex-direction:column;gap:6px}.money{display:flex;align-items:center;gap:6px}.money input{flex:1;min-width:0}.space{height:220px}
 .stack{display:inline-block;width:32px;vertical-align:top;margin-right:6px;text-align:center}.stack .chip{display:block;width:32px;padding:2px 0}.stack small{display:block;font-size:10px;line-height:1.4;white-space:nowrap}
 .seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 0 25%}
+.cell{width:44px;flex:none;padding:0;text-align:center}.colhead{font-size:13px;position:sticky;top:64px;z-index:1}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -161,7 +162,17 @@ const markFace=m=>m||'<i></i><i></i>';
 const TYPE_NAME={win:'単勝',place:'複勝',quinella:'馬連',wide:'ワイド',exacta:'馬単',trio:'3連複',trifecta:'3連単'};
 const isEach=(type,method)=>BET_TYPES[type].n>1&&method!=='box';
 const combo=(r,ids,lab,type)=>(BET_TYPES[type].ordered?ids.map(id=>r.horses.find(h=>h.id===id)):picked(r,ids)).map(h=>chips(r,[h.id],lab,type)).join(BET_TYPES[type].ordered?' ＞ ':' － ');
-const formBet=()=>({type:form.type,method:BET_TYPES[form.type].n>1?form.method:'normal',sel:isEach(form.type,form.method)?form.combos:[form.ids]});
+const emptyCols=type=>Array.from({length:BET_TYPES[type].n},()=>[]);
+const fullCols=()=>form.cols.every(c=>c.length===1)&&new Set(form.cols.flat()).size===form.cols.length;
+function toggleCol(cols,i,id,multi){
+  if(cols[i].includes(id))return cols.map((c,k)=>k===i?c.filter(x=>x!==id):c);
+  return cols.map((c,k)=>k===i?(multi?[...c,id]:[id]):(multi?c:c.filter(x=>x!==id)));
+}
+function formBet(){
+  const b={type:form.type,method:BET_TYPES[form.type].n>1?form.method:'normal'};
+  b.sel=isEach(b.type,b.method)?[...form.combos,...(fullCols()?[form.cols.map(c=>c[0])]:[])]:[form.ids];
+  return b;
+}
 // 買い目から馬を外す。通常は該当する組ごと、ほかは選択馬から除く
 const without=(b,lost)=>({...b,sel:isEach(b.type,b.method)?b.sel.filter(c=>!c.some(lost)):b.sel.map(l=>l.filter(id=>!lost(id)))});
 const yen=n=>n.toLocaleString('ja-JP')+'円';
@@ -179,7 +190,7 @@ function chips(r,ids,lab,type){
     let c=chip(r,h,lab);
     if(fixed(r)&&h.num){
       if((type==='win'||type==='place')&&ids.length===1)c+=` <b>${esc(h.name)}</b>`;
-      else if(type==='win'||type==='place')c=`<span class="stack">${c}<small>${esc(halfKana([...h.name.normalize('NFKC').trim()].slice(0,3).join('')))}</small></span>`;
+      else c=`<span class="stack">${c}<small>${esc(halfKana([...h.name.normalize('NFKC').trim()].slice(0,3).join('')))}</small></span>`;
     }
     return c+(h.scratched?'<span class="warn">取消</span>':'');
   }).join(' ');
@@ -188,14 +199,19 @@ function renderBets(){
   const r=cur,lab=kanaLabels(r.horses),bets=r.bets||[];
   if(page==='form'){
     const t=BET_TYPES[form.type],each=isEach(form.type,form.method);
-    const list=r.horses.filter(h=>(isListed(r,h)&&!h.scratched)||(!each&&form.ids.includes(h.id))).sort(byOrder(r));
+    const used=each?form.cols.flat():form.ids;
     const tabs=(act,cur2,items)=>`<div class="seg wrap">${items.map(([k,v])=>`<button data-a="${act}" data-v="${k}" class="${cur2===k?'p':''}">${v}</button>`).join('')}</div>`;
+    const list=r.horses.filter(h=>(isListed(r,h)&&!h.scratched)||used.includes(h.id)).sort(byOrder(r));
+    const name=h=>`${chip(r,h,lab)}<span class="grow">${esc(h.name)}${h.scratched?' <span class="warn">取消</span>':''}</span>`;
+    const heads=form.cols.map((_,i)=>`${i+1}列目`);
+    const rows=each?`<div class="row colhead"><span class="grow">${t.ordered?'列の順が着順':'順不同'}</span>${heads.map(x=>`<span class="cell">${x}</span>`).join('')}</div>`+list.map(h=>`<div class="row">${name(h)}${form.cols.map((c,i)=>{const on=c.includes(h.id);return `<button class="cell ${on?'p':''}" data-a="bcol" data-id="${h.id}" data-v="${i}" aria-pressed="${on}" aria-label="${esc(h.name)} ${heads[i]}" ${h.scratched&&!on?'disabled':''}>${on?'✓':''}</button>`}).join('')}</div>`).join('')
+      :list.map(h=>{const on=form.ids.includes(h.id);return `<button class="row pick ${on?'on':''}" data-a="bpick" data-id="${h.id}" aria-pressed="${on}"><b class="box">${on?'✓':''}</b>${name(h)}</button>`}).join('');
+    const current=each?form.cols.map((c,i)=>c.length?combo(r,c,lab,form.type):'?').join(t.ordered?' ＞ ':' － '):chips(r,form.ids,lab,form.type)||'なし';
     $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>${form.id?'買い目を編集':'買い目を追加'}</h1></header>
     ${tabs('btype',form.type,Object.entries(TYPE_NAME))}${t.n>1?tabs('bmethod',form.method,[['normal','通常'],['box','BOX']]):''}
-    ${each?`<div class="note sub">${t.n}頭を${t.ordered?'着順どおりに':''}タップすると1組追加</div>`:''}
-    ${list.map(h=>{const k=form.ids.indexOf(h.id),on=k>=0;return `<button class="row pick ${on?'on':''}" data-a="bpick" data-id="${h.id}" aria-pressed="${on}"><b class="box">${on?(each&&t.ordered?k+1:'✓'):''}</b>${chip(r,h,lab)}<span class="grow">${esc(h.name)}${h.scratched?' <span class="warn">取消</span>':''}</span></button>`}).join('')||'<p class="note">選べる馬がいません。</p>'}
-    ${each?form.combos.map((c,k)=>`<div class="row"><span class="grow">${combo(r,c,lab,form.type)}</span><button data-a="bcut" data-v="${k}" aria-label="この組を削除">×</button></div>`).join(''):''}
-    <div class="space"></div><div class="bar col"><div>選択:${(each?form.ids.length&&combo(r,form.ids,lab,form.type):chips(r,form.ids,lab,form.type))||'なし'}</div>
+    ${rows||'<p class="note">選べる馬がいません。</p>'}
+    ${each?`<div class="note"><button data-a="bpush" style="width:100%">この組を追加(複数の組を買う場合)</button></div>`+form.combos.map((c,k)=>`<div class="row"><span class="grow">${combo(r,c,lab,form.type)}</span><button data-a="bcut" data-v="${k}" aria-label="この組を削除">×</button></div>`).join(''):''}
+    <div class="space"></div><div class="bar col"><div>選択:${current}</div>
     <div class="money">1点 <button data-a="bstep" data-v="-100">−</button><input id="unit" inputmode="numeric" value="${esc(form.unit)}" aria-label="1点の金額">円<button data-a="bstep" data-v="100">＋</button></div>
     <div id="sum"></div><button class="p" data-a="bsave">登録</button></div>`;
     return showSum();
@@ -216,37 +232,42 @@ document.addEventListener('click',e=>{
   const {a,id,v}=b.dataset,r=cur;
   if(a==='bets')page='list';
   else if(a==='bback')page=page==='form'?'list':null;
-  else if(a==='badd'){form={id:null,type:'win',method:'normal',unit:100,ids:[],combos:[]};page='form'}
-  else if(a==='bedit'){const x=r.bets.find(y=>y.id===id);const each=isEach(x.type,x.method);form={id,type:x.type,method:x.method||'normal',unit:x.unit,ids:each?[]:[...betIds(x)],combos:each?x.sel.map(c=>[...c]):[]};page='form'}
+  else if(a==='badd'){form={id:null,type:'win',method:'normal',unit:100,ids:[],combos:[],cols:emptyCols('win')};page='form'}
+  else if(a==='bedit'){const x=r.bets.find(y=>y.id===id);const each=isEach(x.type,x.method),one=each&&x.sel.length===1;form={id,type:x.type,method:x.method||'normal',unit:x.unit,ids:each?[]:[...betIds(x)],combos:each&&!one?x.sel.map(c=>[...c]):[],cols:one?x.sel[0].map(i=>[i]):emptyCols(x.type)};page='form'}
   else if(a==='bdel'){if(!confirm('この買い目を削除しますか?'))return;r.bets=r.bets.filter(x=>x.id!==id);save(r)}
   else if(a==='btype'||a==='bmethod'){
     const type=a==='btype'?v:form.type,method=a==='bmethod'?v:form.method;
     if(type===form.type&&method===form.method)return;
     const keep=(BET_TYPES[type].n===1&&BET_TYPES[form.type].n===1)||(method==='box'&&form.method==='box');
-    if(!keep){if(form.combos.length&&!confirm('入力中の組は消えます。よいですか?'))return;form.ids=[];form.combos=[]}
+    if(!keep){
+      if((form.combos.length||form.cols.flat().length)&&!confirm('選択中の内容は消えます。よいですか?'))return;
+      form.ids=[];form.combos=[];form.cols=emptyCols(type);
+    }
     form.type=type;form.method=method;
   }
-  else if(a==='bpick'){
-    form.ids=form.ids.includes(id)?form.ids.filter(x=>x!==id):[...form.ids,id];
-    if(isEach(form.type,form.method)&&form.ids.length===BET_TYPES[form.type].n){
-      const f=formBet(),before=betCombos(f).length;
-      if(betCombos({...f,sel:[...form.combos,form.ids]}).length===before)alert('同じ組はすでに追加されています');
-      else form.combos.push(form.ids);
-      form.ids=[];
-    }
+  else if(a==='bpick')form.ids=form.ids.includes(id)?form.ids.filter(x=>x!==id):[...form.ids,id];
+  else if(a==='bcol')form.cols=toggleCol(form.cols,Number(v),id,form.method==='formation');
+  else if(a==='bpush'){
+    if(!fullCols())return alert('すべての列で1頭ずつ選んでください');
+    const before=betCombos({...formBet(),sel:form.combos}).length;
+    if(betCombos(formBet()).length===before)return alert('同じ組はすでに追加されています');
+    form.combos.push(form.cols.map(c=>c[0]));
   }
   else if(a==='bcut')form.combos.splice(Number(v),1);
   else if(a==='bstep')form.unit=Math.max(100,(Math.floor(Number(form.unit)/100)||0)*100+Number(v));
   else if(a==='bsave'){
     const unit=Number(String(form.unit).normalize('NFKC'));
     const f=formBet();
-    if(!betCombos(f).length)return alert(isEach(form.type,form.method)?'組を追加してください':`馬を${BET_TYPES[form.type].n}頭以上選んでください`);
-    if(isEach(form.type,form.method)&&form.ids.length&&!confirm('選びかけの馬は登録されません。よいですか?'))return;
+    if(!betCombos(f).length)return alert(isEach(form.type,form.method)?'すべての列で1頭ずつ選んでください':`馬を${BET_TYPES[form.type].n}頭以上選んでください`);
+    if(isEach(f.type,f.method)){
+      if(form.cols.flat().length&&!fullCols()&&!confirm('選びかけの列は登録されません。よいですか?'))return;
+      f.sel=betCombos(f); // 同じ組は1つにまとめる
+    }
     if(!validUnit(unit))return alert('金額は100円単位で入力してください');
     const n={id:form.id||uid(),...f,unit};
     r.bets=form.id?r.bets.map(x=>x.id===n.id?n:x):[...(r.bets||[]),n];save(r);page='list';
   }else return;
-  const y=['bpick','bstep','btype','bmethod','bcut'].includes(a)?scrollY:0;render();scrollTo(0,y);
+  const y=['bpick','bcol','bpush','bstep','btype','bmethod','bcut'].includes(a)?scrollY:0;render();scrollTo(0,y);
 });
 document.addEventListener('input',e=>{if(e.target.id==='unit'){form.unit=e.target.value;showSum()}});
 
