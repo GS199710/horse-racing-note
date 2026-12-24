@@ -70,6 +70,10 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .multi{padding:3px 10px;text-align:center}.multi button{min-width:140px;min-height:30px;padding:2px 14px}
 .foot{display:flex;align-items:center;gap:10px}.foot #sum{flex:none;min-width:64px}.foot button{flex:1}
 .unit{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:15px;margin-top:4px}.unit button{width:40px;min-height:36px;padding:0}.unit input{width:76px;min-height:36px;padding:2px 4px;text-align:right}
+.seg button[data-v=formation]{font-size:11px;padding:0;white-space:nowrap}
+.fbulk .cell{display:flex;flex-direction:column;gap:3px}.fbulk button{padding:0;min-height:34px}
+.fv .pt{gap:1px;width:auto;flex:none}.fv .nc .chip{height:20px;line-height:16px;font-size:12px}.fv .nc small{font-size:9px;line-height:10px;letter-spacing:-.5px}.fv.pre .chip{font-size:8px}
+.picked.tall{max-height:172px}.space.tall{height:290px}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -223,6 +227,18 @@ function nagView(r,type,axis,partners,lab,pos,multi){
   const mark=`<i class="${ordered?'lt':'dash'}" aria-label="${ordered?'次に':'と'}"></i>`;
   return `<div class="nv ${n>8?'two':'one'}">${parts.join(mark)}</div>`;
 }
+// フォーメーションの選択表示:全列が画面幅に収まる最少の段数。列数は列ごとに決める
+function fview(r,cols,type,lab){
+  const br=type==='bracket',lists=cols.map(c=>br?[...c].sort():picked(r,c).map(h=>h.id));
+  const slots=Math.floor((Math.min(innerWidth,600)-20-(lists.length-1)*18)/22);
+  let rows=1;while(lists.reduce((n,l)=>n+(Math.ceil(l.length/rows)||1),0)>slots)rows++;
+  const cell=id=>{
+    if(br)return `<span class="nc">${fchip(id)}</span>`;
+    const h=r.horses.find(x=>x.id===id),k=halfKana([...h.name.normalize('NFKC').trim()].slice(0,3).join(''));
+    return `<span class="nc">${chip(r,h,lab)}${fixed(r)&&h.num?`<small>${esc(k)}</small>`:''}</span>`;
+  };
+  return `<div class="nv two fv ${fixed(r)?'':'pre'}">${lists.map(l=>`<div class="pt" style="grid-template-columns:repeat(${Math.ceil(l.length/rows)||1},21px)">${l.map(cell).join('')||'?'}</div>`).join(`<i class="${BET_TYPES[type].ordered?'lt':'dash'}"></i>`)}</div>`;
+}
 // 一括選択。ながしは操作中の列(i)だけを変える
 function bulkPick(r,v){
   const all=[...entries(r)].sort(byOrder(r)),want=h=>v==='all'||!!h.mark;
@@ -284,7 +300,7 @@ function renderBets(){
   const r=cur,lab=kanaLabels(r.horses),bets=r.bets||[];
   if(page==='form'){
     const t=BET_TYPES[form.type],each=isEach(form.type,form.method);
-    const nag=isNag(form.type,form.method),k=form.cols.length-1,grid=each||nag;
+    const nag=isNag(form.type,form.method),k=form.cols.length-1,fm=form.method==='formation'&&t.n>1,grid=each||nag||fm;
     const used=grid?form.cols.flat():form.ids;
     const tabs=(act,cur2,items)=>`<div class="seg wrap">${items.map(([k,v])=>`<button data-a="${act}" data-v="${k}" class="${String(cur2)===String(k)?'p':''}">${v}</button>`).join('')}</div>`;
     const br=form.type==='bracket',z=canZ();
@@ -292,19 +308,20 @@ function renderBets(){
       :r.horses.filter(h=>(isListed(r,h)&&!h.scratched)||used.includes(h.id)).sort(byOrder(r));
     const name=h=>br?`${fchip(h.id)}<span class="grow sub">${esc(h.name)}</span>`:`${!each&&t.n>1?`<span class="imark">${h.mark||''}</span>`:''}${chip(r,h,lab)}<span class="grow">${esc(h.name)}${h.scratched?' <span class="warn">取消</span>':''}</span>`;
     const heads=nag?(form.multi?[...axisNames('trio',k),'相手']:[...axisNames(form.type,k,form.pos),partnerName(form.type,k,form.pos)]):form.cols.map((_,i)=>`${i+1}列目`);
-    const rows=grid?`<div class="row colhead"><span class="grow">${t.ordered&&!(nag&&form.multi)?'列の順が着順':'順不同'}</span>${heads.map(x=>`<span class="cell">${x}</span>`).join('')}</div>`+list.map(h=>`<div class="row">${name(h)}${form.cols.map((c,i)=>{const on=c.includes(h.id);return `<button class="cell ${on?'p':''} ${nag&&i<k?'round':''}" data-a="bcol" data-id="${h.id}" data-v="${i}" aria-pressed="${on}" aria-label="${esc(h.name)} ${heads[i]}" ${!on&&((nag&&!br&&i===k&&form.cols.slice(0,k).some(x=>x.includes(h.id)))||h.scratched||(br&&!z(h.id)&&form.cols.some(x=>x.includes(h.id))))?'disabled':''}>${on?'✓':''}</button>`}).join('')}</div>`).join('')
+    const rows=grid?`<div class="row colhead"><span class="grow">${t.ordered&&!(nag&&form.multi)?'列の順が着順':'順不同'}</span>${heads.map(x=>`<span class="cell">${x}</span>`).join('')}</div>`+list.map(h=>`<div class="row">${name(h)}${form.cols.map((c,i)=>{const on=c.includes(h.id);return `<button class="cell ${on?'p':''} ${nag&&i<k?'round':''}" data-a="bcol" data-id="${h.id}" data-v="${i}" aria-pressed="${on}" aria-label="${esc(h.name)} ${heads[i]}" ${!on&&((nag&&!br&&i===k&&form.cols.slice(0,k).some(x=>x.includes(h.id)))||h.scratched||(br&&!fm&&!z(h.id)&&form.cols.some(x=>x.includes(h.id))))?'disabled':''}>${on?'✓':''}</button>`}).join('')}</div>`).join('')
       :list.map(h=>{const on=form.ids.includes(h.id);return `<button class="row pick ${on?'on':''}" data-a="bpick" data-id="${h.id}" aria-pressed="${on}"><b class="box">${on?'✓':''}</b>${name(h)}</button>`}).join('');
-    const current=nag?nagView(r,form.type,form.cols.slice(0,k).map(c=>c[0]),form.cols[k],lab,form.pos,form.multi):each?form.cols.map((c,i)=>c.length?combo(r,c,lab,form.type):'<span class="stack"><span class="chip">?</span></span>').join(sep(form.type)):picks(r,form.ids,lab,form.type)||'なし';
+    const current=fm?fview(r,form.cols,form.type,lab):nag?nagView(r,form.type,form.cols.slice(0,k).map(c=>c[0]),form.cols[k],lab,form.pos,form.multi):each?form.cols.map((c,i)=>c.length?combo(r,c,lab,form.type):'<span class="stack"><span class="chip">?</span></span>').join(sep(form.type)):picks(r,form.ids,lab,form.type)||'なし';
     $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>買い目の${form.id?'編集':'追加'}</h1><span style="width:64px;flex:none"></span></header>
-    ${tabs('btype',form.type,Object.entries(TYPE_NAME))}${t.n>1?tabs('bmethod',form.method,[['normal','通常'],['box','BOX'],['nagashi','ながし']]):''}
+    ${tabs('btype',form.type,Object.entries(TYPE_NAME))}${t.n>1?tabs('bmethod',form.method,[['normal','通常'],['box','BOX'],['nagashi','ながし'],['formation','フォーメーション']]):''}
     ${nag&&t.ordered&&!form.multi?`<div class="seg posbar">${(t.n===2?['0','1']:['0','1','2','01','02','12']).map(x=>`<button data-a="bpos" data-v="${x}" class="${posOf(k,form.pos).join('')===x?'p':''}">${[...x].map(c=>+c+1).join('・')}着</button>`).join('')}</div>`:''}
     ${nag&&t.ordered?`<div class="multi"><button data-a="bmulti" class="${form.multi?'p':''}" aria-pressed="${!!form.multi}">マルチ ${form.multi?'ON':'OFF'}</button></div>`:''}
     ${nag&&t.n===3&&(!t.ordered||form.multi)?tabs('baxis',k,[[1,'軸1頭'],[2,'軸2頭']]):''}
     ${rows||'<p class="note">選べる馬がいません。</p>'}
-    ${!br&&t.n>1&&form.method!=='normal'?(nag?`<div class="bulkrow"><span>相手を一括(印・全・消)</span>${[['mark','印','印の馬を選択'],['all','全','すべての馬を選択'],['clear','消','すべてをクリア']].map(([v,x,l])=>`<button data-a="bulk" data-v="${v}" aria-label="${l}">${x}</button>`).join('')}</div>`:`<div class="note"><div class="bulk"><button data-a="bulk" data-v="mark">印の馬を選択</button><button data-a="bulk" data-v="all">すべての馬を選択</button><button data-a="bulk" data-v="clear">すべてクリア</button></div></div>`):''}
+    ${fm&&!br?`<div class="row fbulk"><span class="grow sub">列ごとに一括(印・全・消)</span>${form.cols.map((_,i)=>`<span class="cell">${[['mark','印','印の馬を選択'],['all','全','すべての馬を選択'],['clear','消','すべてをクリア']].map(([v,x,l])=>`<button data-a="fbulk" data-v="${i}:${v}" aria-label="${i+1}列目 ${l}">${x}</button>`).join('')}</span>`).join('')}</div>`:''}
+    ${!br&&!fm&&t.n>1&&form.method!=='normal'?(nag?`<div class="bulkrow"><span>相手を一括(印・全・消)</span>${[['mark','印','印の馬を選択'],['all','全','すべての馬を選択'],['clear','消','すべてをクリア']].map(([v,x,l])=>`<button data-a="bulk" data-v="${v}" aria-label="${l}">${x}</button>`).join('')}</div>`:`<div class="note"><div class="bulk"><button data-a="bulk" data-v="mark">印の馬を選択</button><button data-a="bulk" data-v="all">すべての馬を選択</button><button data-a="bulk" data-v="clear">すべてクリア</button></div></div>`):''}
     ${each?`<div class="note"><button data-a="bpush" style="width:100%">この組を追加(複数の組を買う場合)</button></div>`+form.combos.map((c,k)=>`<div class="row"><span class="grow">${combo(r,c,lab,form.type)}</span><button data-a="bcut" data-v="${k}" aria-label="この組を削除">×</button></div>`).join(''):''}
-    <div class="space"></div><div class="bar col"><h2 class="kh">買い目${nag&&form.multi?'［マルチ］':''}</h2><div class="picked">${current}</div>
-    <div class="foot"><div id="sum"></div><button class="p" data-a="bsave">登録</button></div></div>`;
+    <div class="space ${fm?'tall':''}"></div><div class="bar col"><h2 class="kh">買い目${nag&&form.multi?'［マルチ］':''}</h2><div class="picked ${fm?'tall':''}">${current}</div>
+    <div class="foot"><div id="sum"></div><button class="p" data-a="bsave" ${fm?'disabled':''}>${fm?'登録は段階3で有効':'登録'}</button></div></div>`;
     return showSum();
   }
   const all=bets.map(b=>({b,...tally(r,b)}));
@@ -341,8 +358,15 @@ document.addEventListener('click',e=>{
     form.type=type;form.method=method;form.act=form.pos=form.multi=form.posBy=undefined;
   }
   else if(a==='bpick'){const x=form.type==='bracket'?Number(id):id;form.ids=form.ids.includes(x)?form.ids.filter(y=>y!==x):[...form.ids,x]}
+  else if(a==='fbulk'){
+    const [i,how]=v.split(':'),ids=how==='clear'?[]:[...entries(r)].sort(byOrder(r)).filter(h=>how==='all'||h.mark).map(h=>h.id);
+    if(how!=='clear'&&!ids.length)return alert('選べる馬がいません');
+    if(ids.length>18)alert('1列は18頭までなので、先頭の18頭を選びました');
+    form.cols[Number(i)]=ids.slice(0,18);
+  }
   else if(a==='bulk')bulkPick(r,v);
   else if(a==='bpos'){form.pos=[...v].map(Number);if(form.pos.length+1!==form.cols.length)form.cols=Array.from({length:form.pos.length+1},()=>[])}
+  else if(a==='bcol'&&form.method==='formation'&&form.cols[Number(v)].length>=18&&!form.cols[Number(v)].includes(id))return alert('1列は18頭までです');
   else if(a==='bcol')form.cols=toggleCol(form.cols,Number(v),form.type==='bracket'?Number(id):id,form.method==='formation'||(isNag(form.type,form.method)&&Number(v)===form.cols.length-1),form.type==='bracket');
   else if(a==='bpush'){
     if(!fullCols())return alert('すべての列で1頭ずつ選んでください');
@@ -371,7 +395,7 @@ document.addEventListener('click',e=>{
     const n={id:form.id||uid(),...f,unit,...(f.type==='bracket'?{size:r.size,zorome:zoromeNow(r)}:{})};
     r.bets=form.id?r.bets.map(x=>x.id===n.id?n:x):[...(r.bets||[]),n];save(r);page='list';
   }else return;
-  const y=['bmulti','bulk','bpos','baxis','bdetail','bpick','bcol','bpush','ustep','btype','bmethod','bcut'].includes(a)?scrollY:0;render();scrollTo(0,y);
+  const y=['fbulk','bmulti','bulk','bpos','baxis','bdetail','bpick','bcol','bpush','ustep','btype','bmethod','bcut'].includes(a)?scrollY:0;render();scrollTo(0,y);
 });
 document.addEventListener('change',e=>{
   const id=e.target.dataset.unit;if(!id)return;
