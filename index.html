@@ -64,6 +64,8 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .nc{display:block;text-align:center;min-width:0}.nc .chip{display:block;width:100%;min-width:0;height:22px;padding:0;line-height:18px;font-size:13px;overflow:hidden;white-space:nowrap}.nc small{display:block;font-size:9px;line-height:12px;white-space:nowrap}
 .nv.two{align-items:center}.nv.two .ax .nc{padding-top:12px}.gone{opacity:.4;text-decoration:line-through}
 .nv>i{flex:none;width:10px;height:22px;position:relative}.nv>i::after{content:'';position:absolute;top:10px;left:1px;width:8px;height:2px;background:currentColor}.nv>i.lt::after{top:7px;left:3px;width:6px;height:6px;background:none;border-left:2px solid;border-bottom:2px solid;transform:rotate(45deg)}
+.nv.one .pt{gap:4px}.nv.one .ax{width:32px}.nv.one .nc .chip{height:32px;line-height:28px;font-size:17px}.nv.one .nc small{font-size:10px;line-height:1.4}
+.nv.one>i{height:32px}.nv.one>i::after{top:15px}.nv.one>i.lt::after{top:12px}.row .nv{justify-content:flex-start}
 .nagrow{flex-wrap:wrap}.nagrow>.grow{flex-basis:100%}.nagrow>.side{flex-direction:row;margin-left:auto}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
@@ -211,12 +213,12 @@ function nagView(r,type,axis,partners,lab,pos){
     return `<span class="nc ${h.scratched?'gone':''}">${chip(r,h,lab)}${name}</span>`;
   };
   const ax=i=>`<div class="ax">${axis[i]!==undefined?cell(axis[i],true):'?'}</div>`;
-  const pt=`<div class="pt" style="grid-template-columns:repeat(${cols},minmax(0,1fr));width:${cols*32-2}px">${ids.map(id=>cell(id,n<=8)).join('')||'?'}</div>`;
+  const pt=`<div class="pt" style="grid-template-columns:repeat(${cols},minmax(0,1fr));width:${n>8?cols*32-2:cols*36-4}px">${ids.map(id=>cell(id,n<=8)).join('')||'?'}</div>`;
   const parts=!ordered?[...Array.from({length:k},(_,i)=>ax(i)),pt]
     :k===1?(ps[0]===size-1?[pt,ax(0)]:[ax(0),pt]) // 軸1頭は相手を1回だけ表示
     :Array.from({length:size},(_,i)=>ps.includes(i)?ax(ps.indexOf(i)):pt);
   const mark=`<i class="${ordered?'lt':'dash'}" aria-label="${ordered?'次に':'と'}"></i>`;
-  return `<div class="nv ${n>8?'two':''}">${parts.join(mark)}</div>`;
+  return `<div class="nv ${n>8?'two':'one'}">${parts.join(mark)}</div>`;
 }
 // 一括選択。ながしは操作中の列(i)だけを変える
 function bulkPick(r,v){
