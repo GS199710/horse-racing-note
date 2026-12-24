@@ -8,7 +8,7 @@
 :root{--turf:#14532d;--bg:#eef2ec;--card:#fff;--ink:#17211a;--line:#c5cfc3;--warn:#8a4b00}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Hiragino Sans",sans-serif;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
-header{position:sticky;top:0;background:var(--turf);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;display:flex;gap:8px;align-items:center;border-bottom:4px double #fff}
+header{position:sticky;z-index:5;top:0;background:var(--turf);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;display:flex;gap:8px;align-items:center;border-bottom:4px double #fff}
 h1{font:700 20px "Hiragino Mincho ProN",serif;margin:0;flex:1}
 button{font:inherit;min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
 button.p{background:var(--turf);color:#fff;border-color:var(--turf)}
@@ -60,9 +60,9 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .posbar button{flex:1;min-width:0;padding:0 1px;font-size:13px;min-height:34px;white-space:nowrap}
 .bulkrow{display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:6px 10px;background:var(--card);font-size:13px}.bulkrow span{margin-right:auto}.bulkrow button{width:44px;padding:0}
 .kh{margin:0;font-size:15px;text-align:center}.picked{text-align:center}
-.nv{display:flex;justify-content:center;align-items:flex-start;gap:4px}.nv .ax{flex:none;width:30px}.nv .pt{display:grid;gap:2px;justify-content:center;flex:0 1 auto;min-width:0;width:100%;max-width:254px}
+.nv{display:flex;justify-content:center;align-items:flex-start;gap:4px}.nv .ax{flex:none;width:30px}.nv .pt{display:grid;gap:2px;justify-content:center;flex:0 1 auto;min-width:0}
 .nc{display:block;text-align:center;min-width:0}.nc .chip{display:block;width:100%;min-width:0;height:22px;padding:0;line-height:18px;font-size:13px;overflow:hidden;white-space:nowrap}.nc small{display:block;font-size:9px;line-height:12px;white-space:nowrap}
-.nv .ax .chip{border-radius:11px;border-width:2px}.gone{opacity:.4;text-decoration:line-through}
+.nv.two{align-items:center}.nv.two .ax .nc{padding-top:12px}.gone{opacity:.4;text-decoration:line-through}
 .nv>i{flex:none;width:10px;height:22px;position:relative}.nv>i::after{content:'';position:absolute;top:10px;left:1px;width:8px;height:2px;background:currentColor}.nv>i.lt::after{top:7px;left:3px;width:6px;height:6px;background:none;border-left:2px solid;border-bottom:2px solid;transform:rotate(45deg)}
 .nagrow{flex-wrap:wrap}.nagrow>.grow{flex-basis:100%}.nagrow>.side{flex-direction:row;margin-left:auto}
 </style></head><body>
@@ -211,12 +211,12 @@ function nagView(r,type,axis,partners,lab,pos){
     return `<span class="nc ${h.scratched?'gone':''}">${chip(r,h,lab)}${name}</span>`;
   };
   const ax=i=>`<div class="ax">${axis[i]!==undefined?cell(axis[i],true):'?'}</div>`;
-  const pt=`<div class="pt" style="grid-template-columns:repeat(${cols},minmax(0,30px))">${ids.map(id=>cell(id,n<=8)).join('')||'?'}</div>`;
+  const pt=`<div class="pt" style="grid-template-columns:repeat(${cols},minmax(0,1fr));width:${cols*32-2}px">${ids.map(id=>cell(id,n<=8)).join('')||'?'}</div>`;
   const parts=!ordered?[...Array.from({length:k},(_,i)=>ax(i)),pt]
     :k===1?(ps[0]===size-1?[pt,ax(0)]:[ax(0),pt]) // 軸1頭は相手を1回だけ表示
     :Array.from({length:size},(_,i)=>ps.includes(i)?ax(ps.indexOf(i)):pt);
   const mark=`<i class="${ordered?'lt':'dash'}" aria-label="${ordered?'次に':'と'}"></i>`;
-  return `<div class="nv">${parts.join(mark)}</div>`;
+  return `<div class="nv ${n>8?'two':''}">${parts.join(mark)}</div>`;
 }
 // 一括選択。ながしは操作中の列(i)だけを変える
 function bulkPick(r,v){
