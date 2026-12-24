@@ -247,6 +247,7 @@ function toggleCol(cols,i,id,multi,repeat){
 }
 function formBet(){
   const b={type:form.type,method:BET_TYPES[form.type].n>1?form.method:'normal'};
+  if(b.method==='formation'){b.sel=form.cols.map(c=>[...c]);return b}
   if(isNag(b.type,b.method)){
     const axis=form.cols.slice(0,-1),done=axis.every(c=>c.length);
     b.sel=done?[axis.map(c=>c[0]),[...form.cols.at(-1)]]:[[],[]];
@@ -549,7 +550,7 @@ function readBackup(text){
       if(!Array.isArray(r.bets)||!r.bets.every(obj))fail('買い目の情報が不正です');
       r.bets.forEach(b=>{id(b.id,'買い目');
         if(!BET_TYPES[b.type]||!validUnit(b.unit)||!Array.isArray(b.sel)||!b.sel.every(l=>Array.isArray(l)&&l.every(x=>b.type==='bracket'?posInt(x)&&x<=8:typeof x==='string'))||(b.type==='bracket'&&!(posInt(b.size)&&b.size>=9&&b.size<=18&&Array.isArray(b.zorome)&&b.zorome.every(x=>posInt(x)&&x<=8))))fail('買い目の情報が不正です');
-        if(![undefined,'normal','box','nagashi'].includes(b.method)||(b.multi!==undefined&&!(typeof b.multi==='boolean'&&b.method==='nagashi'&&BET_TYPES[b.type].ordered))||(b.axisPos!==undefined&&!(Array.isArray(b.axisPos)&&b.axisPos.length===b.sel[0].length&&b.axisPos.every(x=>[0,1,2].includes(x))))||(b.method==='nagashi'&&!(b.sel.length===2&&b.sel[0].length>0&&b.sel[0].length<BET_TYPES[b.type].n))||(isEach(b.type,b.method)&&b.sel.some(l=>l.length!==BET_TYPES[b.type].n)))fail('買い目の情報が不正です')});
+        if(![undefined,'normal','box','nagashi','formation'].includes(b.method)||(b.method==='formation'&&!(BET_TYPES[b.type].n>1&&b.sel.length===BET_TYPES[b.type].n&&b.sel.every(c=>c.length>0&&c.length<=18&&new Set(c).size===c.length)))||(b.multi!==undefined&&!(typeof b.multi==='boolean'&&b.method==='nagashi'&&BET_TYPES[b.type].ordered))||(b.axisPos!==undefined&&!(Array.isArray(b.axisPos)&&b.axisPos.length===b.sel[0].length&&b.axisPos.every(x=>[0,1,2].includes(x))))||(b.method==='nagashi'&&!(b.sel.length===2&&b.sel[0].length>0&&b.sel[0].length<BET_TYPES[b.type].n))||(isEach(b.type,b.method)&&b.sel.some(l=>l.length!==BET_TYPES[b.type].n)))fail('買い目の情報が不正です')});
     }
   }
   return d;
