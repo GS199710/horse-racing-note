@@ -45,7 +45,7 @@ button.icon{width:44px;height:44px;flex:none;padding:0;display:grid;place-items:
 .chip{display:inline-block;min-width:32px;padding:2px 6px;border:1px solid #777;text-align:center;font-weight:700;background:#fff;color:#000}
 button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left}button.pick.on{background:#dcefdc}
 .box{width:28px;height:28px;border:2px solid var(--turf);display:grid;place-items:center;flex:none}
-.bar.col{flex-direction:column;gap:6px}.money{display:flex;align-items:center;gap:6px}.money input{flex:1;min-width:0}.space{height:300px}
+.bar.col{flex-direction:column;gap:6px}.money{display:flex;align-items:center;gap:6px}.money input{flex:1;min-width:0}.space{height:320px}
 .stack{display:inline-block;width:32px;vertical-align:top;margin-right:6px;text-align:center}.stack .chip{display:block;width:32px;padding:2px 0}.stack small{display:block;font-size:10px;line-height:1.4;white-space:nowrap}
 .seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 0 25%}
 .cell{width:44px;flex:none;padding:0;text-align:center}.colhead{font-size:13px;position:sticky;top:64px;z-index:1}
@@ -59,8 +59,12 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .bulk{display:flex;gap:4px;margin-top:6px}.bulk button{flex:1;font-size:13px;padding:2px}
 .posbar button{flex:1;min-width:0;padding:0 1px;font-size:13px;min-height:34px;white-space:nowrap}
 .bulkrow{display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:6px 10px;background:var(--card);font-size:13px}.bulkrow span{margin-right:auto}.bulkrow button{width:44px;padding:0}
-.ord{display:flex;align-items:center;gap:3px;height:50px;overflow-y:auto}.ord>div{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:1px 2px}.ord .pt{flex:1;min-width:0}.ord .ax{flex:none}.ord .ax .chip{border-radius:50%;border-width:2px}.ord .stack{margin:0 1px}
-.ord.m .chip{min-width:22px;height:22px;line-height:18px;padding:0 1px;font-size:13px}.ord.s .chip{min-width:16px;height:16px;line-height:14px;padding:0;font-size:11px;border-width:1px}
+.kh{margin:0;font-size:15px;text-align:center}.picked{text-align:center}
+.nv{display:flex;justify-content:center;align-items:flex-start;gap:4px}.nv .ax{flex:none;width:30px}.nv .pt{display:grid;gap:2px;justify-content:center;flex:0 1 auto;min-width:0;width:100%;max-width:254px}
+.nc{display:block;text-align:center;min-width:0}.nc .chip{display:block;width:100%;min-width:0;height:22px;padding:0;line-height:18px;font-size:13px;overflow:hidden;white-space:nowrap}.nc small{display:block;font-size:9px;line-height:12px;white-space:nowrap}
+.nv .ax .chip{border-radius:11px;border-width:2px}.gone{opacity:.4;text-decoration:line-through}
+.nv>i{flex:none;width:10px;height:22px;position:relative}.nv>i::after{content:'';position:absolute;top:10px;left:1px;width:8px;height:2px;background:currentColor}.nv>i.lt::after{top:7px;left:3px;width:6px;height:6px;background:none;border-left:2px solid;border-bottom:2px solid;transform:rotate(45deg)}
+.nagrow{flex-wrap:wrap}.nagrow>.grow{flex-basis:100%}.nagrow>.side{flex-direction:row;margin-left:auto}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -195,20 +199,24 @@ const posOf=(k,pos)=>pos?.length===k?pos:Array.from({length:k},(_,i)=>i);
 const axisNames=(type,k,pos)=>BET_TYPES[type].ordered?posOf(k,pos).map(p=>`${p+1}着`):Array.from({length:k},(_,i)=>k>1?`軸${i+1}`:'軸');
 const restPos=(type,k,pos)=>Array.from({length:BET_TYPES[type].n},(_,i)=>i).filter(i=>!posOf(k,pos).includes(i));
 const partnerName=(type,k,pos)=>BET_TYPES[type].ordered?restPos(type,k,pos).map(i=>i+1).join('・')+'着':'相手';
-// 馬単・3連単の選択欄:着順ごとの列。高さは固定し、頭数に応じて縮める
-function ordView(r,type,axis,partners,lab,pos){
-  const k=axis.length,ps=posOf(k,pos),n=partners.length,m=n*(BET_TYPES[type].n-k),size=m<=5?'l':m<=20?'m':'s';
-  const cell=id=>{if(size==='l')return picks(r,[id],lab,type);const h=r.horses.find(x=>x.id===id);return chip(r,h,lab)};
-  return `<div class="ord ${size}">${Array.from({length:BET_TYPES[type].n},(_,i)=>{
-    const a=ps.indexOf(i),ids=a>=0?(axis[a]!==undefined?[axis[a]]:[]):picked(r,partners).map(h=>h.id);
-    return `<div class="${a>=0?'ax':'pt'}" aria-label="${i+1}着">${ids.map(cell).join('')||'?'}</div>`;
-  }).join('<b>&lt;</b>')}</div>`;
-}
-// 軸と相手は同じ中心線にそろえる
+// ながしの表示(追加画面と一覧で共通)。相手は1段8頭まで、最大2段
 function nagView(r,type,axis,partners,lab,pos){
-  const names=axisNames(type,axis.length||1,pos);
-  const line=(label,body)=>`<div class="nag"><div class="sub">${label}</div>${body||'?'}</div>`;
-  return `<div class="nagbox">${names.map((n,i)=>line(n,axis[i]!==undefined?picks(r,[axis[i]],lab,type):'')).join('')}${line(partnerName(type,names.length,pos)+(BET_TYPES[type].ordered?'(相手)':''),picks(r,partners,lab,type))}</div>`;
+  const {n:size,ordered}=BET_TYPES[type],br=type==='bracket',k=axis.length||1,ps=posOf(k,pos);
+  const ids=br?[...partners].sort():picked(r,partners).map(h=>h.id),n=ids.length;
+  const cols=n<=8?n||1:n===9?8:Math.ceil(n/2);
+  const cell=(id,names)=>{
+    if(br)return `<span class="nc">${fchip(id)}</span>`;
+    const h=r.horses.find(x=>x.id===id);
+    const name=names&&fixed(r)&&h.num?`<small>${esc(halfKana([...h.name.normalize('NFKC').trim()].slice(0,3).join('')))}</small>`:'';
+    return `<span class="nc ${h.scratched?'gone':''}">${chip(r,h,lab)}${name}</span>`;
+  };
+  const ax=i=>`<div class="ax">${axis[i]!==undefined?cell(axis[i],true):'?'}</div>`;
+  const pt=`<div class="pt" style="grid-template-columns:repeat(${cols},minmax(0,30px))">${ids.map(id=>cell(id,n<=8)).join('')||'?'}</div>`;
+  const parts=!ordered?[...Array.from({length:k},(_,i)=>ax(i)),pt]
+    :k===1?(ps[0]===size-1?[pt,ax(0)]:[ax(0),pt]) // 軸1頭は相手を1回だけ表示
+    :Array.from({length:size},(_,i)=>ps.includes(i)?ax(ps.indexOf(i)):pt);
+  const mark=`<i class="${ordered?'lt':'dash'}" aria-label="${ordered?'次に':'と'}"></i>`;
+  return `<div class="nv">${parts.join(mark)}</div>`;
 }
 // 一括選択。ながしは操作中の列(i)だけを変える
 function bulkPick(r,v){
@@ -280,15 +288,15 @@ function renderBets(){
     const heads=nag?[...axisNames(form.type,k,form.pos),partnerName(form.type,k,form.pos)]:form.cols.map((_,i)=>`${i+1}列目`);
     const rows=grid?`<div class="row colhead"><span class="grow">${t.ordered?'列の順が着順':'順不同'}</span>${heads.map(x=>`<span class="cell">${x}</span>`).join('')}</div>`+list.map(h=>`<div class="row">${name(h)}${form.cols.map((c,i)=>{const on=c.includes(h.id);return `<button class="cell ${on?'p':''} ${nag&&i<k?'round':''}" data-a="bcol" data-id="${h.id}" data-v="${i}" aria-pressed="${on}" aria-label="${esc(h.name)} ${heads[i]}" ${!on&&((nag&&!br&&i===k&&form.cols.slice(0,k).some(x=>x.includes(h.id)))||h.scratched||(br&&!z(h.id)&&form.cols.some(x=>x.includes(h.id))))?'disabled':''}>${on?'✓':''}</button>`}).join('')}</div>`).join('')
       :list.map(h=>{const on=form.ids.includes(h.id);return `<button class="row pick ${on?'on':''}" data-a="bpick" data-id="${h.id}" aria-pressed="${on}"><b class="box">${on?'✓':''}</b>${name(h)}</button>`}).join('');
-    const current=nag?(t.ordered?ordView:nagView)(r,form.type,form.cols.slice(0,k).map(c=>c[0]),form.cols[k],lab,form.pos):each?form.cols.map((c,i)=>c.length?combo(r,c,lab,form.type):'<span class="stack"><span class="chip">?</span></span>').join(sep(form.type)):picks(r,form.ids,lab,form.type)||'なし';
-    $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>${form.id?'買い目を編集':'買い目を追加'}</h1></header>
+    const current=nag?nagView(r,form.type,form.cols.slice(0,k).map(c=>c[0]),form.cols[k],lab,form.pos):each?form.cols.map((c,i)=>c.length?combo(r,c,lab,form.type):'<span class="stack"><span class="chip">?</span></span>').join(sep(form.type)):picks(r,form.ids,lab,form.type)||'なし';
+    $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>買い目の${form.id?'編集':'追加'}</h1><span style="width:64px;flex:none"></span></header>
     ${tabs('btype',form.type,Object.entries(TYPE_NAME))}${t.n>1?tabs('bmethod',form.method,[['normal','通常'],['box','BOX'],['nagashi','ながし']]):''}
     ${nag&&t.ordered?`<div class="seg posbar">${(t.n===2?['0','1']:['0','1','2','01','02','12']).map(x=>`<button data-a="bpos" data-v="${x}" class="${posOf(k,form.pos).join('')===x?'p':''}">${[...x].map(c=>+c+1).join('・')}着</button>`).join('')}</div>`:''}
     ${nag&&t.n===3&&!t.ordered?tabs('baxis',k,[[1,'軸1頭'],[2,'軸2頭']]):''}
     ${rows||'<p class="note">選べる馬がいません。</p>'}
     ${!br&&t.n>1&&form.method!=='normal'?(nag?`<div class="bulkrow"><span>相手を一括(印・全・消)</span>${[['mark','印','印の馬を選択'],['all','全','すべての馬を選択'],['clear','消','すべてをクリア']].map(([v,x,l])=>`<button data-a="bulk" data-v="${v}" aria-label="${l}">${x}</button>`).join('')}</div>`:`<div class="note"><div class="bulk"><button data-a="bulk" data-v="mark">印の馬を選択</button><button data-a="bulk" data-v="all">すべての馬を選択</button><button data-a="bulk" data-v="clear">すべてクリア</button></div></div>`):''}
     ${each?`<div class="note"><button data-a="bpush" style="width:100%">この組を追加(複数の組を買う場合)</button></div>`+form.combos.map((c,k)=>`<div class="row"><span class="grow">${combo(r,c,lab,form.type)}</span><button data-a="bcut" data-v="${k}" aria-label="この組を削除">×</button></div>`).join(''):''}
-    <div class="space"></div><div class="bar col"><div class="picked">${nag&&t.ordered?'':'選択:'}${current}</div>
+    <div class="space"></div><div class="bar col"><h2 class="kh">買い目</h2><div class="picked">${current}</div>
     <div class="money">1点 <button data-a="bstep" data-v="-100">−</button><input id="unit" inputmode="numeric" value="${esc(form.unit)}" aria-label="1点の金額">円<button data-a="bstep" data-v="100">＋</button></div>
     <div id="sum"></div><button class="p" data-a="bsave">登録</button></div>`;
     return showSum();
@@ -297,7 +305,7 @@ function renderBets(){
   const total=l=>`${l.reduce((n,x)=>n+x.points,0)}点 ${yen(l.reduce((n,x)=>n+x.amount,0))}`;
   $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>買い目</h1><span style="width:64px;flex:none"></span></header>
   <div class="note"><b>合計 ${total(all)}</b>${all.length?`<div><button class="more" data-a="bdetail" aria-expanded="${detail}">${detail?'⌄':'›'} 点数詳細</button></div>`:''}${detail?Object.keys(TYPE_NAME).map(k=>{const l=all.filter(x=>x.b.type===k);return l.length?`<div class="sub line">${pill(k)} ${total(l)}</div>`:''}).join(''):''}</div>
-  ${all.map(({b,points,amount,back,stale})=>`<div class="row"><div class="grow"><div class="head">${pill(b.type)}<span class="sub">${b.method==='box'?'BOX':b.method==='nagashi'?`ながし${BET_TYPES[b.type].n===3?`(軸${b.sel[0].length}頭)`:''}`:'通常'}</span></div>${back.length?`<div class="warn">返還対象(集計外)</div>${back.map(c=>`<div class="back">${combo(r,c,lab,b.type)}</div>`).join('')}`:''}${stale?'<div class="warn">⚠ 枠番が変わっています。内容を確認してください</div>':''}${hasScratched(r,b)?'<div class="warn">⚠ 取消馬を含む</div>':''}<div>${isNag(b.type,b.method)?nagView(r,b.type,b.sel[0],b.sel[1],lab,b.axisPos):isEach(b.type,b.method)?b.sel.filter(c=>!back.some(x=>String(x)===String([...c].sort()))).map(c=>`<div>${combo(r,c,lab,b.type)}</div>`).join(''):picks(r,betIds(b),lab,b.type)}</div><div class="sub">${points}点 × ${yen(b.unit)} = ${yen(amount)}</div></div><div class="side"><button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
+  ${all.map(({b,points,amount,back,stale})=>`<div class="row ${isNag(b.type,b.method)?'nagrow':''}"><div class="grow"><div class="head">${pill(b.type)}<span class="sub">${b.method==='box'?'BOX':b.method==='nagashi'?`ながし${BET_TYPES[b.type].ordered&&b.sel[0].length===1?`(${posOf(1,b.axisPos)[0]+1}着固定)`:BET_TYPES[b.type].n===3?`(軸${b.sel[0].length}頭)`:''}`:'通常'}</span></div>${back.length?`<div class="warn">返還対象(集計外)</div>${back.map(c=>`<div class="back">${combo(r,c,lab,b.type)}</div>`).join('')}`:''}${stale?'<div class="warn">⚠ 枠番が変わっています。内容を確認してください</div>':''}${hasScratched(r,b)?'<div class="warn">⚠ 取消馬を含む</div>':''}<div>${isNag(b.type,b.method)?nagView(r,b.type,b.sel[0],b.sel[1],lab,b.axisPos):isEach(b.type,b.method)?b.sel.filter(c=>!back.some(x=>String(x)===String([...c].sort()))).map(c=>`<div>${combo(r,c,lab,b.type)}</div>`).join(''):picks(r,betIds(b),lab,b.type)}</div><div class="sub">${points}点 × ${yen(b.unit)} = ${yen(amount)}</div></div><div class="side"><button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
   <div class="bar"><button class="p" data-a="badd">買い目を追加</button></div>`;
 }
 function showSum(){
