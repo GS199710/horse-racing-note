@@ -63,9 +63,9 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .nv{display:flex;justify-content:center;align-items:flex-start;gap:4px}.nv .ax{flex:none;width:30px}.nv .pt{display:grid;gap:2px;justify-content:center;flex:0 1 auto;min-width:0}
 .nc{display:block;text-align:center;min-width:0}.nc .chip{display:block;width:100%;min-width:0;height:22px;padding:0;line-height:18px;font-size:13px;overflow:hidden;white-space:nowrap}.nc small{display:block;font-size:9px;line-height:12px;white-space:nowrap}
 .nv.two{align-items:center}.nv.two .ax .nc{padding-top:12px}.gone{opacity:.4;text-decoration:line-through}
-.nv>i{flex:none;width:10px;height:22px;position:relative}.nv>i::after{content:'';position:absolute;top:10px;left:1px;width:8px;height:2px;background:currentColor}.nv>i.lt::after{top:7px;left:3px;width:6px;height:6px;background:none;border-left:2px solid;border-bottom:2px solid;transform:rotate(45deg)}
+.nv>i{flex:none;width:10px;height:22px;position:relative}.nv>i::after{content:'';position:absolute;top:10px;left:1px;width:8px;height:2px;background:currentColor}.nv>i.lt::after{top:5px;left:2px;width:0;height:0;background:none;border-top:6px solid transparent;border-bottom:6px solid transparent;border-left:8px solid}
 .nv.one .pt{gap:4px}.nv.one .ax{width:32px}.nv.one .nc .chip{height:32px;line-height:28px;font-size:17px}.nv.one .nc small{font-size:10px;line-height:1.4}
-.nv.one>i{height:32px}.nv.one>i::after{top:15px}.nv.one>i.lt::after{top:12px}.row .nv{justify-content:flex-start}.row .fv{margin-bottom:2px}
+.nv.one>i{height:32px}.nv.one>i::after{top:15px}.nv.one>i.lt::after{top:10px}.row .nv{justify-content:flex-start}.row .fv{margin-bottom:2px}
 .nagrow{flex-wrap:wrap}.nagrow>.grow{flex-basis:100%}.nagrow>.side{flex-direction:row;margin-left:auto}
 .multi{padding:3px 10px;text-align:center}.multi button{min-width:140px;min-height:30px;padding:2px 14px}
 .foot{display:flex;align-items:center;gap:10px}.foot #sum{flex:none;min-width:64px}.foot button{flex:1}
@@ -74,6 +74,7 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .fbulk .cell{display:flex;flex-direction:column;gap:3px}.fbulk button{padding:0;min-height:34px}
 .fv .pt{gap:1px;width:auto;flex:none}.fv .nc .chip{height:var(--h);line-height:calc(var(--h) - 4px);font-size:var(--f)}.fv .nc small{font-size:var(--n);line-height:calc(var(--n) + 1px);letter-spacing:-.5px}.fv.pre .chip{font-size:calc(var(--f) - 4px)}
 .picked.tall{max-height:172px}.space.tall{height:290px}
+.fnames{white-space:pre-line;text-align:left}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -255,7 +256,7 @@ function bulkPick(r,v){
   form.cols[k]=ids;
 }
 // 区切りは図形で描き、馬番の四角の中央に合わせる
-const sep=type=>{const o=BET_TYPES[type].ordered;return `<span class="sep" role="img" aria-label="${o?'次に':'と'}"><svg width="18" height="32" viewBox="0 0 18 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${o?'M5 10l8 6-8 6':'M2 16h14'}"/></svg></span>`};
+const sep=type=>{const o=BET_TYPES[type].ordered;return `<span class="sep" role="img" aria-label="${o?'次に':'と'}"><svg width="18" height="32" viewBox="0 0 18 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path fill="${o?'currentColor':'none'}" stroke="${o?'none':'currentColor'}" d="${o?'M5 10l9 6-9 6z':'M2 16h14'}"/></svg></span>`};
 const combo=(r,ids,lab,type)=>type==='bracket'?[...ids].sort().map(fchip).join(sep(type)):(BET_TYPES[type].ordered?ids.map(id=>r.horses.find(h=>h.id===id)):picked(r,ids)).map(h=>chips(r,[h.id],lab,type)).join(sep(type));
 const emptyCols=type=>Array.from({length:BET_TYPES[type].n},()=>[]);
 const fullCols=()=>form.cols.every(c=>c.length===1)&&betCombos({type:form.type,method:'formation',sel:form.cols},canZ()).length>0;
@@ -306,9 +307,9 @@ function renderBets(){
     const used=grid?form.cols.flat():form.ids;
     const tabs=(act,cur2,items)=>`<div class="seg wrap">${items.map(([k,v])=>`<button data-a="${act}" data-v="${k}" class="${String(cur2)===String(k)?'p':''}">${v}</button>`).join('')}</div>`;
     const br=form.type==='bracket',z=canZ();
-    const list=br?[1,2,3,4,5,6,7,8].map(f=>({id:f,name:inFrame(r,f).filter(h=>!h.scratched).map(h=>`${h.num} ${h.name}`).join('、')})).filter(x=>x.name||used.includes(x.id))
+    const list=br?[1,2,3,4,5,6,7,8].map(f=>({id:f,name:inFrame(r,f).filter(h=>!h.scratched).sort((a,b)=>a.num-b.num).map(h=>`${h.num} ${h.name}`).join('\n')})).filter(x=>x.name||used.includes(x.id))
       :r.horses.filter(h=>(isListed(r,h)&&!h.scratched)||used.includes(h.id)).sort(byOrder(r));
-    const name=h=>br?`${fchip(h.id)}<span class="grow sub">${esc(h.name)}</span>`:`${!each&&t.n>1?`<span class="imark">${h.mark||''}</span>`:''}${chip(r,h,lab)}<span class="grow">${esc(h.name)}${h.scratched?' <span class="warn">取消</span>':''}</span>`;
+    const name=h=>br?`${fchip(h.id)}<span class="grow sub fnames">${esc(h.name)}</span>`:`${!each&&t.n>1?`<span class="imark">${h.mark||''}</span>`:''}${chip(r,h,lab)}<span class="grow">${esc(h.name)}${h.scratched?' <span class="warn">取消</span>':''}</span>`;
     const heads=nag?(form.multi?[...axisNames('trio',k),'相手']:[...axisNames(form.type,k,form.pos),partnerName(form.type,k,form.pos)]):form.cols.map((_,i)=>`${i+1}列目`);
     const rows=grid?`<div class="row colhead"><span class="grow">${t.ordered&&!(nag&&form.multi)?'列の順が着順':'順不同'}</span>${heads.map(x=>`<span class="cell">${x}</span>`).join('')}</div>`+list.map(h=>`<div class="row">${name(h)}${form.cols.map((c,i)=>{const on=c.includes(h.id);return `<button class="cell ${on?'p':''} ${nag&&i<k?'round':''}" data-a="bcol" data-id="${h.id}" data-v="${i}" aria-pressed="${on}" aria-label="${esc(h.name)} ${heads[i]}" ${!on&&((nag&&!br&&i===k&&form.cols.slice(0,k).some(x=>x.includes(h.id)))||h.scratched||(br&&!fm&&!z(h.id)&&form.cols.some(x=>x.includes(h.id))))?'disabled':''}>${on?'✓':''}</button>`}).join('')}</div>`).join('')
       :list.map(h=>{const on=form.ids.includes(h.id);return `<button class="row pick ${on?'on':''}" data-a="bpick" data-id="${h.id}" aria-pressed="${on}"><b class="box">${on?'✓':''}</b>${name(h)}</button>`}).join('');
