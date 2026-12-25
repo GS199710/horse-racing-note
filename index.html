@@ -191,6 +191,7 @@ const inFrame=(r,f,size=r.size)=>r.horses.filter(h=>frameOf(h.num,size)===f);
 const zoromeNow=r=>[1,2,3,4,5,6,7,8].filter(f=>inFrame(r,f).filter(h=>!h.scratched).length>1);
 const canZ=()=>{const z=zoromeNow(cur);return f=>z.includes(f)};
 const fchip=f=>`<span class="chip w${f}">${f}</span>`;
+const wchip=f=>`<span class="stack">${fchip(f)}</span>`;
 // JRAの返還:取消で、異なる枠はどちらかの枠が0頭、ゾロ目はその枠が1頭以下
 function refunded(r,c){
   const need=c[0]===c[1]?2:1;
@@ -202,7 +203,7 @@ function tally(r,b){
   const back=stale?[]:list.filter(c=>refunded(r,c)),points=list.length-back.length;
   return {points,amount:points*b.unit,back,stale};
 }
-const picks=(r,ids,lab,type)=>type==='bracket'?[...ids].sort().map(fchip).join(' '):chips(r,ids,lab,type);
+const picks=(r,ids,lab,type)=>type==='bracket'?[...ids].sort().map(wchip).join(' '):chips(r,ids,lab,type);
 const isEach=(type,method)=>BET_TYPES[type].n>1&&(method||'normal')==='normal';
 const isNag=(type,method)=>BET_TYPES[type].n>1&&method==='nagashi';
 const posOf=(k,pos)=>pos?.length===k?pos:Array.from({length:k},(_,i)=>i);
@@ -257,7 +258,7 @@ function bulkPick(r,v){
 }
 // 区切りは図形で描き、馬番の四角の中央に合わせる
 const sep=type=>{const o=BET_TYPES[type].ordered;return `<span class="sep" role="img" aria-label="${o?'次に':'と'}"><svg width="18" height="32" viewBox="0 0 18 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path fill="${o?'currentColor':'none'}" stroke="${o?'none':'currentColor'}" d="${o?'M5 10l9 6-9 6z':'M2 16h14'}"/></svg></span>`};
-const combo=(r,ids,lab,type)=>type==='bracket'?[...ids].sort().map(fchip).join(sep(type)):(BET_TYPES[type].ordered?ids.map(id=>r.horses.find(h=>h.id===id)):picked(r,ids)).map(h=>chips(r,[h.id],lab,type)).join(sep(type));
+const combo=(r,ids,lab,type)=>type==='bracket'?[...ids].sort().map(wchip).join(sep(type)):(BET_TYPES[type].ordered?ids.map(id=>r.horses.find(h=>h.id===id)):picked(r,ids)).map(h=>chips(r,[h.id],lab,type)).join(sep(type));
 const emptyCols=type=>Array.from({length:BET_TYPES[type].n},()=>[]);
 const fullCols=()=>form.cols.every(c=>c.length===1)&&betCombos({type:form.type,method:'formation',sel:form.cols},canZ()).length>0;
 function toggleCol(cols,i,id,multi,repeat){
@@ -307,9 +308,9 @@ function renderBets(){
     const used=grid?form.cols.flat():form.ids;
     const tabs=(act,cur2,items)=>`<div class="seg wrap">${items.map(([k,v])=>`<button data-a="${act}" data-v="${k}" class="${String(cur2)===String(k)?'p':''}">${v}</button>`).join('')}</div>`;
     const br=form.type==='bracket',z=canZ();
-    const list=br?[1,2,3,4,5,6,7,8].map(f=>({id:f,name:inFrame(r,f).filter(h=>!h.scratched).sort((a,b)=>a.num-b.num).map(h=>`${h.num} ${h.name}`).join('\n')})).filter(x=>x.name||used.includes(x.id))
+    const list=br?[1,2,3,4,5,6,7,8].map(f=>({id:f,name:inFrame(r,f).filter(h=>!h.scratched).sort((a,b)=>a.num-b.num).map(h=>`${h.mark||'\u3000'} ${h.num} ${h.name}`).join('\n')})).filter(x=>x.name||used.includes(x.id))
       :r.horses.filter(h=>(isListed(r,h)&&!h.scratched)||used.includes(h.id)).sort(byOrder(r));
-    const name=h=>br?`${fchip(h.id)}<span class="grow sub fnames">${esc(h.name)}</span>`:`${!each&&t.n>1?`<span class="imark">${h.mark||''}</span>`:''}${chip(r,h,lab)}<span class="grow">${esc(h.name)}${h.scratched?' <span class="warn">取消</span>':''}</span>`;
+    const name=h=>br?`${fchip(h.id)}<span class="grow sub fnames">${esc(h.name)}</span>`:`<span class="imark">${h.mark||''}</span>${chip(r,h,lab)}<span class="grow">${esc(h.name)}${h.scratched?' <span class="warn">取消</span>':''}</span>`;
     const heads=nag?(form.multi?[...axisNames('trio',k),'相手']:[...axisNames(form.type,k,form.pos),partnerName(form.type,k,form.pos)]):form.cols.map((_,i)=>`${i+1}列目`);
     const rows=grid?`<div class="row colhead"><span class="grow">${t.ordered&&!(nag&&form.multi)?'列の順が着順':'順不同'}</span>${heads.map(x=>`<span class="cell">${x}</span>`).join('')}</div>`+list.map(h=>`<div class="row">${name(h)}${form.cols.map((c,i)=>{const on=c.includes(h.id);return `<button class="cell ${on?'p':''} ${nag&&i<k?'round':''}" data-a="bcol" data-id="${h.id}" data-v="${i}" aria-pressed="${on}" aria-label="${esc(h.name)} ${heads[i]}" ${!on&&((nag&&!br&&i===k&&form.cols.slice(0,k).some(x=>x.includes(h.id)))||h.scratched||(br&&!fm&&!z(h.id)&&form.cols.some(x=>x.includes(h.id))))?'disabled':''}>${on?'✓':''}</button>`}).join('')}</div>`).join('')
       :list.map(h=>{const on=form.ids.includes(h.id);return `<button class="row pick ${on?'on':''}" data-a="bpick" data-id="${h.id}" aria-pressed="${on}"><b class="box">${on?'✓':''}</b>${name(h)}</button>`}).join('');
