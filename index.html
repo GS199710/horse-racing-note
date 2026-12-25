@@ -75,7 +75,7 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .fv .pt{gap:1px;width:auto;flex:none}.fv .nc .chip{height:var(--h);line-height:calc(var(--h) - 4px);font-size:var(--f)}.fv .nc small{font-size:var(--n);line-height:calc(var(--n) + 1px);letter-spacing:-.5px}.fv.pre .chip{font-size:calc(var(--f) - 4px)}
 .picked.tall{max-height:172px}.space.tall{height:290px}
 .fnames{white-space:pre-line;text-align:left}
-.note2{font-size:14px;margin:2px 0}.gone *{text-decoration:line-through}
+.note2{font-size:14px;margin:4px 0;display:flex;flex-wrap:wrap;align-items:center;gap:4px}.pair{display:inline-flex;align-items:center;gap:3px}.note2 .chip{display:inline-block;min-width:20px;height:20px;padding:0 3px;font-size:14px;line-height:18px}.gone *{text-decoration:line-through}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -307,11 +307,11 @@ const pill=type=>`<span class="pill t-${BET_TYPES[type]?type:''}">${TYPE_NAME[ty
 function notes(r,b,back,lab){
   if(back.length){
     const open=opened.has(b.id),list=open?back:back.slice(0,6);
-    return `<div class="warn note2">返還対象あり:${list.map(c=>c.map(f=>`［${f}］`).join('-')).join('、')}${back.length>6?` <button class="more" data-a="bret" data-id="${b.id}" aria-expanded="${open}">${open?'閉じる▲':`他${back.length-6}点▼`}</button>`:''}</div>`;
+    return `<div class="warn note2">返還対象あり:${list.map(c=>`<span class="pair">${c.map(fchip).join('-')}</span>`).join('、')}${back.length>6?` <button class="more" data-a="bret" data-id="${b.id}" aria-expanded="${open}">${open?'閉じる▲':`他${back.length-6}点▼`}</button>`:''}</div>`;
   }
   if(!hasScratched(r,b))return '';
   const out=r.horses.filter(h=>h.scratched&&betIds(b).includes(h.id));
-  return `<div class="warn note2">⚠️取消馬を含む:${out.map(h=>`［${esc(fixed(r)&&h.num?h.num:lab.get(h.id))}］`).join('')}</div>`;
+  return `<div class="warn note2">⚠️取消馬を含む:${out.map(h=>chip(r,h,lab)).join('')}</div>`;
 }
 function renderBets(){
   const r=cur,lab=kanaLabels(r.horses),bets=r.bets||[];
