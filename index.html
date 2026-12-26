@@ -77,6 +77,8 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .fnames{white-space:pre-line;text-align:left}
 .note2{font-size:14px;margin:4px 0;display:flex;flex-wrap:wrap;align-items:center;gap:4px}.pair{display:inline-flex;align-items:center;gap:3px}.note2 .chip{display:inline-block;min-width:20px;height:20px;padding:0 3px;font-size:14px;line-height:18px}.gone *{text-decoration:line-through}
 .xbtn{display:block;margin-top:6px;min-height:36px;font-size:14px}.xsum{display:flex;justify-content:space-between;gap:8px;width:100%;margin-top:6px;text-align:left;font-size:15px;font-weight:700;padding:6px 10px}.xbody{margin:4px 0}
+.brow{gap:6px}.brow>.grow{min-width:0}.brow>.side{flex:none;width:56px}.brow>.side button{width:56px;min-height:36px;padding:0;font-size:13px;white-space:nowrap}
+.brow .unit{gap:3px}.brow .unit button{width:34px}.brow .unit input{width:60px}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -289,10 +291,10 @@ function nagView(r,type,axis,partners,lab,pos,multi){
   return `<div class="nv ${n>8?'two':'one'}">${parts.join(mark)}</div>`;
 }
 // フォーメーションの選択表示:全列が画面幅に収まる最少の段数。列数は列ごとに決める
-function fview(r,cols,type,lab){
+function fview(r,cols,type,lab,reserve=0){
   const br=type==='bracket',lists=cols.map(c=>br?[...c].sort():picked(r,c).map(h=>h.id));
   const size=lists.map(l=>Math.max(21,Math.min(32,Math.round(33-3*Math.log2(l.length||1)))));
-  const room=Math.min(innerWidth,600)-20-(lists.length-1)*18;
+  const room=Math.min(innerWidth,600)-20-reserve-(lists.length-1)*18;
   let rows=1;while(lists.reduce((n,l,i)=>n+(Math.ceil(l.length/rows)||1)*(size[i]+1),0)>room&&rows<18)rows++;
   const style=(l,i)=>{const w=size[i],t=(w-21)/11;return `grid-template-columns:repeat(${Math.ceil(l.length/rows)||1},${w}px);--h:${w<=21?20:w}px;--f:${Math.round(12+5*t)}px;--n:${Math.round(9+t)}px`};
   const cell=id=>{
@@ -371,7 +373,7 @@ function notes(r,b,back,lab){
 // 展開ONの表示。詳細の開閉(itemsOpen)は保存せず、ON/OFFとは別に持つ
 function expandedRow(b,points,amount){
   const open=itemsOpen.has(b.id);
-  return `<button class="xsum" data-a="xopen" data-id="${b.id}" aria-expanded="${open}">📝 展開セットあり ${points}点 合計${yen(amount)} <span>${open?'▲':'▼'}</span></button>${open?'<div class="sub xbody">組ごとの金額の表示と変更は、次の段階で追加します。</div>':''}<button class="xbtn" data-a="xoff" data-id="${b.id}">展開OFF</button>`;
+  return `<button class="xsum" data-a="xopen" data-id="${b.id}" aria-expanded="${open}">📝 展開セットあり ${points}点 合計${yen(amount)} <span>${open?'▲':'▼'}</span></button>${open?'<div class="sub xbody">組ごとの金額の表示と変更は、次の段階で追加します。</div>':''}`;
 }
 function renderBets(){
   const r=cur,lab=kanaLabels(r.horses),bets=r.bets||[];
@@ -405,7 +407,7 @@ function renderBets(){
   const total=l=>`${l.reduce((n,x)=>n+x.points,0)}点 ${yen(l.reduce((n,x)=>n+x.amount,0))}`;
   $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>買い目</h1><span style="width:64px;flex:none"></span></header>
   <div class="note"><b>合計 ${total(all)}</b>${all.length?`<div><button class="more" data-a="bdetail" aria-expanded="${detail}">${detail?'⌄':'›'} 点数詳細</button></div>`:''}${detail?Object.keys(TYPE_NAME).map(k=>{const l=all.filter(x=>x.b.type===k);return l.length?`<div class="sub line">${pill(k)} ${total(l)}</div>`:''}).join(''):''}</div>
-  ${all.map(({b,points,amount,back,stale})=>`<div class="row ${isNag(b.type,b.method)||b.method==='formation'?'nagrow':''}"><div class="grow"><div class="head">${pill(b.type)}<span class="sub">${b.method==='formation'?'フォーメーション':b.method==='box'?'BOX':b.method==='nagashi'?`ながし${b.multi?`(軸${b.sel[0].length}頭)［マルチ］`:BET_TYPES[b.type].ordered&&b.sel[0].length===1?`(${posOf(1,b.axisPos)[0]+1}着固定)`:BET_TYPES[b.type].n===3?`(軸${b.sel[0].length}頭)`:''}`:'通常'}</span></div>${stale?'<div class="warn">⚠ 枠番が変わっています。内容を確認してください</div>':''}<div>${b.method==='formation'?fview(r,b.sel,b.type,lab):isNag(b.type,b.method)?nagView(r,b.type,b.sel[0],b.sel[1],lab,b.axisPos,b.multi):isEach(b.type,b.method)?b.sel.filter(c=>!back.some(x=>String(x)===String([...c].sort()))).map(c=>`<div>${combo(r,c,lab,b.type)}</div>`).join(''):picks(r,betIds(b),lab,b.type)}</div>${notes(r,b,back,lab)}${b.expanded?.on?expandedRow(b,points,amount):`<div class="unit">${points}点 × <button data-a="ustep" data-id="${b.id}" data-v="-100" aria-label="100円減らす">−</button><input data-unit="${b.id}" inputmode="numeric" value="${b.unit}" aria-label="1点の金額">円<button data-a="ustep" data-id="${b.id}" data-v="100" aria-label="100円増やす">＋</button> = <b>${yen(amount)}</b></div><button class="xbtn" data-a="xon" data-id="${b.id}">展開する</button>`}</div><div class="side"><button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
+  ${all.map(({b,points,amount,back,stale})=>`<div class="row brow"><div class="grow"><div class="head">${pill(b.type)}<span class="sub">${b.method==='formation'?'フォーメーション':b.method==='box'?'BOX':b.method==='nagashi'?`ながし${b.multi?`(軸${b.sel[0].length}頭)［マルチ］`:BET_TYPES[b.type].ordered&&b.sel[0].length===1?`(${posOf(1,b.axisPos)[0]+1}着固定)`:BET_TYPES[b.type].n===3?`(軸${b.sel[0].length}頭)`:''}`:'通常'}</span></div>${stale?'<div class="warn">⚠ 枠番が変わっています。内容を確認してください</div>':''}<div>${b.method==='formation'?fview(r,b.sel,b.type,lab,62):isNag(b.type,b.method)?nagView(r,b.type,b.sel[0],b.sel[1],lab,b.axisPos,b.multi):isEach(b.type,b.method)?b.sel.filter(c=>!back.some(x=>String(x)===String([...c].sort()))).map(c=>`<div>${combo(r,c,lab,b.type)}</div>`).join(''):picks(r,betIds(b),lab,b.type)}</div>${notes(r,b,back,lab)}${b.expanded?.on?expandedRow(b,points,amount):`<div class="unit">${points}点 × <button data-a="ustep" data-id="${b.id}" data-v="-100" aria-label="100円減らす">−</button><input data-unit="${b.id}" inputmode="numeric" value="${b.unit}" aria-label="1点の金額">円<button data-a="ustep" data-id="${b.id}" data-v="100" aria-label="100円増やす">＋</button> = <b>${yen(amount)}</b></div>`}</div><div class="side"><button data-a="${b.expanded?.on?'xoff':'xon'}" data-id="${b.id}">${b.expanded?.on?'展開OFF':'展開'}</button><button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
   <div class="bar"><button class="p" data-a="badd">買い目を追加</button></div>`;
 }
 function showSum(){const f=formBet();$('#sum').innerHTML=`<b>${f.type==='bracket'?betCombos(f,canZ()).length:tally(cur,f).points}点</b>`}
