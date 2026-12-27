@@ -80,7 +80,11 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .brow{gap:6px;align-items:flex-start}.brow>.grow{min-width:0}.brow>.side{flex:none;width:56px}.brow>.side button{width:56px;min-height:36px;padding:0;font-size:13px;white-space:nowrap}
 .brow .unit{gap:3px}.brow .unit button{width:34px}.brow .unit input{width:60px}
 .xitem{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:5px 0;border-bottom:1px solid var(--line)}
-.xc{display:flex;align-items:flex-start}.xc .stack{width:28px;margin:0}.xc .stack .chip{width:28px}.xc .sep{width:14px;margin:0}.xc .sep svg{width:14px}.xc>.chip{min-width:28px}
+.xc{display:flex;align-items:flex-start}
+.xc>:not(.sep):not(.warn){flex:none;width:32px;display:flex;flex-direction:column;align-items:center}
+.xc .stack{width:32px;margin:0}.xc .chip{box-sizing:border-box;display:block;width:32px;min-width:32px;height:32px;padding:0;line-height:30px;overflow:hidden;white-space:nowrap;text-align:center}
+.xc>.sep{flex:none;width:16px;margin:0}.xc .sep svg{width:16px}
+.xc.pre>:not(.sep):not(.warn),.xc.pre .stack,.xc.pre .chip{width:44px;min-width:44px}.xc.pre .chip{font-size:11px}
 .xm{display:flex;align-items:center;gap:2px;margin-left:auto}.xm button{width:36px;min-height:36px;padding:0}.xm b{min-width:58px;text-align:center;font-size:15px}
 .xitem.xoff{opacity:.5}.pager{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:6px 0;font-size:13px}.pager button{min-height:36px;padding:0 8px;flex:none}
 </style></head><body>
@@ -219,9 +223,11 @@ function splitCombos(r,b){
   const back=stale?[]:list.filter(c=>refunded(r,c));
   return {valid:list.filter(c=>!back.includes(c)),back,stale};
 }
+const canExpand=b=>BET_TYPES[b.type].n>1;
+const isExpanded=b=>canExpand(b)&&!!b.expanded?.on;
 function tally(r,b){
   const {valid,back,stale}=splitCombos(r,b),points=valid.length;
-  const amount=b.expanded?.on?valid.reduce((n,c)=>n+itemAmount(b,c),0):validUnit(b.unit)?points*b.unit:0;
+  const amount=isExpanded(b)?valid.reduce((n,c)=>n+itemAmount(b,c),0):validUnit(b.unit)?points*b.unit:0;
   return {points,amount,back,stale};
 }
 function startExpand(b){
@@ -390,7 +396,7 @@ function detailList(r,b,lab){
   const pager=pages>1?`<div class="pager"><button data-a="xpage" data-id="${b.id}" data-v="${n-1}" ${n?'':'disabled'}>前へ</button><span>${from+1}〜${Math.min(from+100,all.length)}点 / 全${all.length}点</span><button data-a="xpage" data-id="${b.id}" data-v="${n+1}" ${n<pages-1?'':'disabled'}>次へ</button></div>`:'';
   return pager+all.slice(from,from+100).map((x,i)=>{
     const v=itemAmount(b,x.c),step=(d,t,dis)=>`<button data-a="xstep" data-id="${b.id}" data-i="${from+i}" data-v="${d}" aria-label="${d<0?'100円減らす':'100円増やす'}" ${dis?'disabled':''}>${t}</button>`;
-    return `<div class="xitem ${x.off?'xoff':''}"><div class="xc">${combo(r,x.show,lab,b.type)}${x.off?`<span class="warn">${x.off}</span>`:''}</div><div class="xm">${step(-100,'−',x.off||v<=100)}<b>${yen(v)}</b>${step(100,'＋',x.off)}</div></div>`;
+    return `<div class="xitem ${x.off?'xoff':''}"><div class="xc ${fixed(r)?'':'pre'}">${combo(r,x.show,lab,b.type)}${x.off?`<span class="warn">${x.off}</span>`:''}</div><div class="xm">${step(-100,'−',x.off||v<=100)}<b>${yen(v)}</b>${step(100,'＋',x.off)}</div></div>`;
   }).join('')+pager;
 }
 function expandedRow(b,points,amount,lab){
@@ -429,7 +435,7 @@ function renderBets(){
   const total=l=>`${l.reduce((n,x)=>n+x.points,0)}点 ${yen(l.reduce((n,x)=>n+x.amount,0))}`;
   $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>買い目</h1><span style="width:64px;flex:none"></span></header>
   <div class="note"><b>合計 ${total(all)}</b>${all.length?`<div><button class="more" data-a="bdetail" aria-expanded="${detail}">${detail?'⌄':'›'} 点数詳細</button></div>`:''}${detail?Object.keys(TYPE_NAME).map(k=>{const l=all.filter(x=>x.b.type===k);return l.length?`<div class="sub line">${pill(k)} ${total(l)}</div>`:''}).join(''):''}</div>
-  ${all.map(({b,points,amount,back,stale})=>`<div class="row brow"><div class="grow"><div class="head">${pill(b.type)}<span class="sub">${b.method==='formation'?'フォーメーション':b.method==='box'?'BOX':b.method==='nagashi'?`ながし${b.multi?`(軸${b.sel[0].length}頭)［マルチ］`:BET_TYPES[b.type].ordered&&b.sel[0].length===1?`(${posOf(1,b.axisPos)[0]+1}着固定)`:BET_TYPES[b.type].n===3?`(軸${b.sel[0].length}頭)`:''}`:'通常'}</span></div>${stale?'<div class="warn">⚠ 枠番が変わっています。内容を確認してください</div>':''}<div>${b.method==='formation'?fview(r,b.sel,b.type,lab,62):isNag(b.type,b.method)?nagView(r,b.type,b.sel[0],b.sel[1],lab,b.axisPos,b.multi):isEach(b.type,b.method)?b.sel.filter(c=>!back.some(x=>String(x)===String([...c].sort()))).map(c=>`<div>${combo(r,c,lab,b.type)}</div>`).join(''):picks(r,betIds(b),lab,b.type)}</div>${notes(r,b,back,lab)}${b.expanded?.on?expandedRow(b,points,amount,lab):`<div class="unit">${points}点 × <button data-a="ustep" data-id="${b.id}" data-v="-100" aria-label="100円減らす">−</button><input data-unit="${b.id}" inputmode="numeric" value="${b.unit}" aria-label="1点の金額">円<button data-a="ustep" data-id="${b.id}" data-v="100" aria-label="100円増やす">＋</button> = <b>${yen(amount)}</b></div>`}</div><div class="side"><button data-a="${b.expanded?.on?'xoff':'xon'}" data-id="${b.id}">${b.expanded?.on?'展開OFF':'展開'}</button><button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
+  ${all.map(({b,points,amount,back,stale})=>`<div class="row brow"><div class="grow"><div class="head">${pill(b.type)}<span class="sub">${b.method==='formation'?'フォーメーション':b.method==='box'?'BOX':b.method==='nagashi'?`ながし${b.multi?`(軸${b.sel[0].length}頭)［マルチ］`:BET_TYPES[b.type].ordered&&b.sel[0].length===1?`(${posOf(1,b.axisPos)[0]+1}着固定)`:BET_TYPES[b.type].n===3?`(軸${b.sel[0].length}頭)`:''}`:'通常'}</span></div>${stale?'<div class="warn">⚠ 枠番が変わっています。内容を確認してください</div>':''}<div>${b.method==='formation'?fview(r,b.sel,b.type,lab,62):isNag(b.type,b.method)?nagView(r,b.type,b.sel[0],b.sel[1],lab,b.axisPos,b.multi):isEach(b.type,b.method)?b.sel.filter(c=>!back.some(x=>String(x)===String([...c].sort()))).map(c=>`<div>${combo(r,c,lab,b.type)}</div>`).join(''):picks(r,betIds(b),lab,b.type)}</div>${notes(r,b,back,lab)}${isExpanded(b)?expandedRow(b,points,amount,lab):`<div class="unit">${points}点 × <button data-a="ustep" data-id="${b.id}" data-v="-100" aria-label="100円減らす">−</button><input data-unit="${b.id}" inputmode="numeric" value="${b.unit}" aria-label="1点の金額">円<button data-a="ustep" data-id="${b.id}" data-v="100" aria-label="100円増やす">＋</button> = <b>${yen(amount)}</b></div>`}</div><div class="side">${canExpand(b)?`<button data-a="${b.expanded?.on?'xoff':'xon'}" data-id="${b.id}">${b.expanded?.on?'展開OFF':'展開'}</button>`:''}<button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
   <div class="bar"><button class="p" data-a="badd">買い目を追加</button></div>`;
 }
 function showSum(){const f=formBet();$('#sum').innerHTML=`<b>${f.type==='bracket'?betCombos(f,canZ()).length:tally(cur,f).points}点</b>`}
