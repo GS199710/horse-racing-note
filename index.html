@@ -240,7 +240,8 @@ function setItem(b,c,v){
 }
 // OFFにした時の1点金額:有効な組の最小。有効な組がなければ今の金額
 function minUnit(r,b){
-  return splitCombos(r,b).valid.reduce((m,c)=>Math.min(m,itemAmount(b,c)),Infinity)||b.unit;
+  const m=splitCombos(r,b).valid.reduce((m,c)=>Math.min(m,itemAmount(b,c)),Infinity);
+  return Number.isFinite(m)?m:b.unit;
 }
 function stopExpand(r,b){
   const m=minUnit(r,b);b.unit=Number.isFinite(m)?m:b.unit;b.expanded.on=false;
