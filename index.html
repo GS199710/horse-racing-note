@@ -791,9 +791,28 @@ function markImage(r){
   });
   return cv;
 }
+// dataURL を同期で File にする(プレビューと同じ中身。共有はタップ直後に呼ぶ必要がある)
+function pngFile(url,name){
+  const bin=atob(url.split(',')[1]),bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  return new File([bytes],name,{type:'image/png'});
+}
+// ダウンロードはホーム画面版で戻れなくなることがあるので使わない
 function showMarkImage(){
   if(!markRows(cur).length)return alert('画像にする印の付いた馬がいません');
-  dialog(`<div class="preview"><img alt="予想印の画像" src="${markImage(cur).toDataURL('image/png')}"></div>`,[]);
+  const url=markImage(cur).toDataURL('image/png'),file=pngFile(url,`yosou-jirushi-${stamp()}.png`);
+  let busy=false;
+  const say=t=>{const m=$('#sm');if(m)m.textContent=t};
+  const hint='画像を長押しして「“写真”に保存」を選んでください。';
+  dialog(`<div class="preview"><img alt="予想印の画像" src="${url}"></div><div id="sm" class="sub" role="status">共有できない時は、${hint}</div>`,[['共有・保存',()=>{
+    if(busy)return false;
+    if(!navigator.canShare?.({files:[file]})){say('この環境では共有シートを使えません。'+hint);return false}
+    busy=true;
+    navigator.share({files:[file]})
+      .catch(e=>{if(e.name!=='AbortError')say('共有できませんでした。'+hint)})
+      .finally(()=>busy=false);
+    return false;
+  },'p']]);
 }
 
 // 一覧のスワイプと長押し
