@@ -860,6 +860,22 @@ function betsImage(r){
     ops.push(c=>{c.globalAlpha=1});
     return w;
   };
+  const items=b=>{
+    const br=b.type==='bracket',ordered=BET_TYPES[b.type].ordered;
+    detailItems(r,b).forEach(x=>{
+      const top=y,cy=top+(br||pre?16:15);
+      let cx=40;
+      x.show.forEach((id,i)=>{
+        if(i){const sx=cx+8;ops.push(c=>{c.fillStyle='#17211a';if(ordered){c.beginPath();c.moveTo(sx-4,cy-6);c.lineTo(sx+5,cy);c.lineTo(sx-4,cy+6);c.fill()}else c.fillRect(sx-6,cy-1,12,2)});cx+=16}
+        cx+=chipAt(id,cx,top,26,true,br)+1;
+      });
+      text(yen(itemAmount(b,x.c)),320,cy+1,15,'#17211a','right');
+      y+=br||pre?36:45;
+      if(x.off){rect(36,top-1,290,y-top-3,'rgba(255,255,255,.5)');text(x.off+'(集計外)',236,cy+1,10.5,'#8a4b00','right')}
+      rect(36,y-4,288,.7,'#d9dfd7');
+    });
+    y+=4;
+  };
   const block=(cols,b)=>{
     const br=b.type==='bracket',ordered=BET_TYPES[b.type].ordered&&!b.multi,sw=16,room=336-(cols.length-1)*sw;
     const size=cols.map(l=>Math.max(21,Math.min(30,Math.round(33-3*Math.log2(l.length||1)))));
@@ -901,7 +917,8 @@ function betsImage(r){
       if(i){rect(24,y,312,1,'#c5cfc3');y+=8}
       const method=b.method==='formation'?'フォーメーション':b.method==='box'?'BOX':b.method==='nagashi'?'ながし'+(b.multi?'［マルチ］':''):'通常';
       text(method,W/2,y+8,12,'#555');y+=20;
-      if((b.type==='win'||b.type==='place')&&b.sel[0].length===1&&!pre){
+      if(isExpanded(b))items(b);
+      else if((b.type==='win'||b.type==='place')&&b.sel[0].length===1&&!pre){
         const h=r.horses.find(z=>z.id===b.sel[0][0]),nw=Math.min(width(h.name,16),280),x=(W-30-8-nw)/2;
         chipAt(h.id,x,y,30,false,false);text(h.name,x+38,y+16,16,h.scratched?'#999':'#17211a','left',700,280);y+=34;
       }else betColumns(r,b).forEach(cols=>block(cols,b));
@@ -922,7 +939,7 @@ function betsImage(r){
 }
 function showBetsImage(){
   const cv=betsImage(cur);
-  if(!cv)return alert('買い目が多いため1枚の画像にできません。分割は次の段階で対応します。');
+  if(!cv)return alert('組み合わせが多いため1枚の画像にできません。画像の分割は次の段階で対応します。');
   dialog(`<div class="preview"><img alt="買い目の画像" src="${cv.toDataURL('image/png')}"></div>`,[]);
   lockPage($('#dlg'));
 }
