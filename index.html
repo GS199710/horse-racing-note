@@ -88,7 +88,11 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .xm{display:flex;align-items:center;gap:2px;margin-left:auto}.xm button{width:36px;min-height:36px;padding:0}.xm b{min-width:58px;text-align:center;font-size:15px}
 .xitem.xoff{opacity:.5}.pager{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:6px 0;font-size:13px}.pager button{min-height:36px;padding:0 8px;flex:none}
 .preview{max-height:68vh;overflow:auto}.preview img{display:block;width:100%;height:auto;border:1px solid var(--line)}
-.bar button{padding-left:4px;padding-right:4px;font-size:15px;white-space:nowrap}
+dialog.full{position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:100%;max-height:100%;margin:0;border-radius:0;box-sizing:border-box;padding:calc(12px + env(safe-area-inset-top)) 0 calc(12px + env(safe-area-inset-bottom));overflow:hidden;touch-action:pan-y}
+dialog.full[open]{display:flex;flex-direction:column}
+dialog.full .preview{flex:1;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+dialog.full .preview img{margin:0 auto}
+dialog.full .btns{padding:0 16px}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -439,7 +443,7 @@ function renderBets(){
   $('#app').innerHTML=`<header><button data-a="bback">戻る</button><h1>買い目</h1><span style="width:64px;flex:none"></span></header>
   <div class="note"><b>合計 ${total(all)}</b>${all.length?`<div><button class="more" data-a="bdetail" aria-expanded="${detail}">${detail?'⌄':'›'} 点数詳細</button></div>`:''}${detail?Object.keys(TYPE_NAME).map(k=>{const l=all.filter(x=>x.b.type===k);return l.length?`<div class="sub line">${pill(k)} ${total(l)}</div>`:''}).join(''):''}</div>
   ${all.map(({b,points,amount,back,stale})=>`<div class="row brow"><div class="grow"><div class="head">${pill(b.type)}<span class="sub">${b.method==='formation'?'フォーメーション':b.method==='box'?'BOX':b.method==='nagashi'?`ながし${b.multi?`(軸${b.sel[0].length}頭)［マルチ］`:BET_TYPES[b.type].ordered&&b.sel[0].length===1?`(${posOf(1,b.axisPos)[0]+1}着固定)`:BET_TYPES[b.type].n===3?`(軸${b.sel[0].length}頭)`:''}`:'通常'}</span></div>${stale?'<div class="warn">⚠ 枠番が変わっています。内容を確認してください</div>':''}<div>${b.method==='formation'?fview(r,b.sel,b.type,lab,62):isNag(b.type,b.method)?nagView(r,b.type,b.sel[0],b.sel[1],lab,b.axisPos,b.multi):isEach(b.type,b.method)?b.sel.filter(c=>!back.some(x=>String(x)===String([...c].sort()))).map(c=>`<div>${combo(r,c,lab,b.type)}</div>`).join(''):picks(r,betIds(b),lab,b.type)}</div>${notes(r,b,back,lab)}${isExpanded(b)?expandedRow(b,points,amount,lab):`<div class="unit">${points}点 × <button data-a="ustep" data-id="${b.id}" data-v="-100" aria-label="100円減らす">−</button><input data-unit="${b.id}" inputmode="numeric" value="${b.unit}" aria-label="1点の金額">円<button data-a="ustep" data-id="${b.id}" data-v="100" aria-label="100円増やす">＋</button> = <b>${yen(amount)}</b></div>`}</div><div class="side">${canExpand(b)?`<button data-a="${b.expanded?.on?'xoff':'xon'}" data-id="${b.id}">${b.expanded?.on?'展開OFF':'展開'}</button>`:''}<button data-a="bedit" data-id="${b.id}">編集</button><button data-a="bdel" data-id="${b.id}">削除</button></div></div>`).join('')||'<p class="note">買い目を追加してください。</p>'}
-  <div class="bar"><button class="p" data-a="badd">買い目を追加</button></div>`;
+  <div class="bar">${bets.length?'<button data-a="betimg">買い目画像</button>':''}<button class="p" data-a="badd">買い目を追加</button></div>`;
 }
 function showSum(){const f=formBet();$('#sum').innerHTML=`<b>${f.type==='bracket'?betCombos(f,canZ()).length:tally(cur,f).points}点</b>`}
 // 一覧の金額変更。保存先は従来の b.unit のみ
@@ -552,7 +556,7 @@ function render(){
   ${ed?'<div class="sub">番号の四角をタップで設定・解除(解除は大きい番号から)</div>':`<div class="seg"><button data-a="sort" data-v="kana" class="${byNum?'':'p'}">五十音順</button><button data-a="sort" data-v="num" class="${byNum?'p':''}" ${r.horses.some(h=>h.num)?'':'disabled'}>馬番順</button></div>`}
   ${!ed&&!r.size&&ready(r)?`<div><button class="p" data-a="fix">番号のある${count(r)}頭で枠番を計算</button></div>`:''}</div>
   ${list.map(row).join('')}
-  ${ed?'<div class="note"><button class="p" style="width:100%;font-size:24px" data-a="plus" aria-label="馬を追加">＋</button></div>':r.horses.length?`<div class="bar"><button data-a="markimg">印の画像</button>${r.bets?.length?'<button data-a="betimg">買い目画像</button>':''}<button class="p" data-a="bets">買い目${r.bets?.length?`(${r.bets.length}件)`:''}</button></div>`:'<div class="bar"><button class="p" data-a="horse">馬を追加</button><button data-a="paste">テキストから登録</button></div>'}`;
+  ${ed?'<div class="note"><button class="p" style="width:100%;font-size:24px" data-a="plus" aria-label="馬を追加">＋</button></div>':r.horses.length?`<div class="bar"><button data-a="markimg">印の画像</button><button class="p" data-a="bets">買い目${r.bets?.length?`(${r.bets.length}件)`:''}</button></div>`:'<div class="bar"><button class="p" data-a="horse">馬を追加</button><button data-a="paste">テキストから登録</button></div>'}`;
 }
 
 function finish(){
@@ -920,6 +924,14 @@ function showBetsImage(){
   const cv=betsImage(cur);
   if(!cv)return alert('買い目が多いため1枚の画像にできません。分割は次の段階で対応します。');
   dialog(`<div class="preview"><img alt="買い目の画像" src="${cv.toDataURL('image/png')}"></div>`,[]);
+  lockPage($('#dlg'));
+}
+// iOS は overflow:hidden だけでは背面が動くので body を固定し、閉じたら元の位置へ戻す
+function lockPage(d){
+  const y=scrollY,st=document.body.style,img=d.querySelector('.preview img');
+  img.style.width=`${img.offsetWidth}px`; // 全画面にしても表示幅は変えない
+  d.classList.add('full');st.position='fixed';st.top=`-${y}px`;st.left=st.right='0';
+  d.addEventListener('close',()=>{d.classList.remove('full');st.position=st.top=st.left=st.right='';scrollTo(0,y)},{once:true});
 }
 
 // 一覧のスワイプと長押し
