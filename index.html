@@ -87,6 +87,7 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .xc.pre>:not(.sep):not(.warn),.xc.pre .stack,.xc.pre .chip{width:44px;min-width:44px}.xc.pre .chip{font-size:11px}
 .xm{display:flex;align-items:center;gap:2px;margin-left:auto}.xm button{width:36px;min-height:36px;padding:0}.xm b{min-width:58px;text-align:center;font-size:15px}
 .xitem.xoff{opacity:.5}.pager{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:6px 0;font-size:13px}.pager button{min-height:36px;padding:0 8px;flex:none}
+.preview{max-height:68vh;overflow:auto}.preview img{display:block;width:100%;height:auto;border:1px solid var(--line)}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -550,7 +551,7 @@ function render(){
   ${ed?'<div class="sub">番号の四角をタップで設定・解除(解除は大きい番号から)</div>':`<div class="seg"><button data-a="sort" data-v="kana" class="${byNum?'':'p'}">五十音順</button><button data-a="sort" data-v="num" class="${byNum?'p':''}" ${r.horses.some(h=>h.num)?'':'disabled'}>馬番順</button></div>`}
   ${!ed&&!r.size&&ready(r)?`<div><button class="p" data-a="fix">番号のある${count(r)}頭で枠番を計算</button></div>`:''}</div>
   ${list.map(row).join('')}
-  ${ed?'<div class="note"><button class="p" style="width:100%;font-size:24px" data-a="plus" aria-label="馬を追加">＋</button></div>':r.horses.length?`<div class="bar"><button class="p" data-a="bets">買い目${r.bets?.length?`(${r.bets.length}件)`:''}</button></div>`:'<div class="bar"><button class="p" data-a="horse">馬を追加</button><button data-a="paste">テキストから登録</button></div>'}`;
+  ${ed?'<div class="note"><button class="p" style="width:100%;font-size:24px" data-a="plus" aria-label="馬を追加">＋</button></div>':r.horses.length?`<div class="bar"><button data-a="markimg">印の画像</button><button class="p" data-a="bets">買い目${r.bets?.length?`(${r.bets.length}件)`:''}</button></div>`:'<div class="bar"><button class="p" data-a="horse">馬を追加</button><button data-a="paste">テキストから登録</button></div>'}`;
 }
 
 function finish(){
@@ -658,6 +659,7 @@ document.addEventListener('click',e=>{
   if(a==='backup')backupDialog();
   if(a==='rdel')askDelete(id);
   if(a==='horse')horseDialog();
+  if(a==='markimg')showMarkImage();
   if(a==='paste')pasteDialog();
   if(a==='sort'){cur.sort=b.dataset.v;save(cur);render()}
   if(a==='fix'){cur.size=count(cur);save(cur);render()}
@@ -748,6 +750,50 @@ function restoreDialog(){
     $('#m2').textContent=safe?'保存を確認できました':'今のデータと一致しません';
     update();
   };
+}
+
+// ===== 印の画像(データは読むだけ) =====
+const FRAME_BG=['#fff','#222','#d7262b','#1462c4','#ffd914','#12813c','#f58220','#f7a1bd'];
+// 印の順。同じ印は馬番順(確定前は五十音順)。確定後に馬番のない馬は載せない
+const markRows=r=>MARKS.slice(1).flatMap(m=>r.horses.filter(h=>h.mark===m&&isListed(r,h)).sort(byOrder(r)));
+function drawMark(c,m,x,y){
+  c.strokeStyle=c.fillStyle=m==='◎'?'#c8282d':'#111';c.lineWidth=2;
+  const circle=n=>{c.beginPath();c.arc(x,y,n,0,7);c.stroke()};
+  const poly=pts=>{c.beginPath();pts.forEach(([a,b],i)=>c[i?'lineTo':'moveTo'](x+a,y+b));c.closePath()};
+  if(m==='◎'){circle(12);circle(6.5)}
+  else if(m==='○')circle(11.5);
+  else if(m==='▲'||m==='△'){poly([[0,-12],[13,10],[-13,10]]);m==='▲'?c.fill():c.stroke()}
+  else if(m==='☆'){poly(Array.from({length:10},(_,i)=>{const a=-Math.PI/2+i*Math.PI/5,d=i%2?5.5:13;return [Math.cos(a)*d,Math.sin(a)*d]}));c.stroke()}
+  else{c.font='700 22px "Hiragino Sans",sans-serif';c.textAlign='center';c.fillText(m,x,y+1)}
+}
+function markImage(r){
+  const rows=markRows(r),W=632,HEAD=58,ROW=63,H=14+HEAD+ROW*rows.length,S=1080/W;
+  const cv=document.createElement('canvas');cv.width=1080;cv.height=Math.round(H*S);
+  const c=cv.getContext('2d');c.scale(S,S);c.textBaseline='middle';
+  const box=(x,y,w,h,bg)=>{c.fillStyle=bg;c.fillRect(x,y,w,h);c.strokeStyle='#d2d1cc';c.lineWidth=1;c.strokeRect(x,y,w,h)};
+  const font=n=>c.font=`700 ${n}px "Hiragino Sans",sans-serif`;
+  c.fillStyle='#fff';c.fillRect(0,0,W,H);
+  box(7.5,7.5,617,HEAD,'#e6e5e0');font(23);c.fillStyle='#333';c.textAlign='center';c.fillText('予想印',W/2,7+HEAD/2+1);
+  rows.forEach((h,i)=>{
+    const y=7.5+HEAD+ROW*i,mid=y+ROW/2,out=h.scratched;
+    box(7.5,y,617,ROW,'#fff');box(7.5,y,61,ROW,'#f5f4f0');drawMark(c,h.mark,38,mid);
+    let x=80;
+    if(fixed(r)){
+      const f=frameOf(h.num,r.size);
+      c.globalAlpha=out?.4:1;box(76.5,mid-24,48,48,f?FRAME_BG[f-1]:'#fff');
+      c.fillStyle=[2,3,4,6].includes(f)?'#fff':'#111';font(22);c.textAlign='center';c.fillText(h.num,100.5,mid+1);
+      c.globalAlpha=1;x=138;
+    }
+    const tail=out?'取消':'';font(18);const tw=tail?c.measureText(tail).width+10:0;
+    let size=21;font(size);while(size>11&&c.measureText(h.name).width>612-x-tw)font(--size);
+    c.textAlign='left';c.fillStyle=out?'#a5a5a5':'#222';c.fillText(h.name,x,mid+1);
+    if(tail){const nx=x+c.measureText(h.name).width+10;font(18);c.fillText(tail,nx,mid+1)}
+  });
+  return cv;
+}
+function showMarkImage(){
+  if(!markRows(cur).length)return alert('画像にする印の付いた馬がいません');
+  dialog(`<div class="preview"><img alt="予想印の画像" src="${markImage(cur).toDataURL('image/png')}"></div>`,[]);
 }
 
 // 一覧のスワイプと長押し
