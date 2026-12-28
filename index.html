@@ -88,6 +88,7 @@ button.pick{width:100%;border:0;border-bottom:1px solid var(--line);border-radiu
 .xm{display:flex;align-items:center;gap:2px;margin-left:auto}.xm button{width:36px;min-height:36px;padding:0}.xm b{min-width:58px;text-align:center;font-size:15px}
 .xitem.xoff{opacity:.5}.pager{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:6px 0;font-size:13px}.pager button{min-height:36px;padding:0 8px;flex:none}
 .preview{max-height:68vh;overflow:auto}.preview img{display:block;width:100%;height:auto;border:1px solid var(--line)}
+.bar button{padding-left:4px;padding-right:4px;font-size:15px;white-space:nowrap}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -551,7 +552,7 @@ function render(){
   ${ed?'<div class="sub">番号の四角をタップで設定・解除(解除は大きい番号から)</div>':`<div class="seg"><button data-a="sort" data-v="kana" class="${byNum?'':'p'}">五十音順</button><button data-a="sort" data-v="num" class="${byNum?'p':''}" ${r.horses.some(h=>h.num)?'':'disabled'}>馬番順</button></div>`}
   ${!ed&&!r.size&&ready(r)?`<div><button class="p" data-a="fix">番号のある${count(r)}頭で枠番を計算</button></div>`:''}</div>
   ${list.map(row).join('')}
-  ${ed?'<div class="note"><button class="p" style="width:100%;font-size:24px" data-a="plus" aria-label="馬を追加">＋</button></div>':r.horses.length?`<div class="bar"><button data-a="markimg">印の画像</button><button class="p" data-a="bets">買い目${r.bets?.length?`(${r.bets.length}件)`:''}</button></div>`:'<div class="bar"><button class="p" data-a="horse">馬を追加</button><button data-a="paste">テキストから登録</button></div>'}`;
+  ${ed?'<div class="note"><button class="p" style="width:100%;font-size:24px" data-a="plus" aria-label="馬を追加">＋</button></div>':r.horses.length?`<div class="bar"><button data-a="markimg">印の画像</button>${r.bets?.length?'<button data-a="betimg">買い目画像</button>':''}<button class="p" data-a="bets">買い目${r.bets?.length?`(${r.bets.length}件)`:''}</button></div>`:'<div class="bar"><button class="p" data-a="horse">馬を追加</button><button data-a="paste">テキストから登録</button></div>'}`;
 }
 
 function finish(){
@@ -660,6 +661,7 @@ document.addEventListener('click',e=>{
   if(a==='rdel')askDelete(id);
   if(a==='horse')horseDialog();
   if(a==='markimg')showMarkImage();
+  if(a==='betimg')showBetsImage();
   if(a==='paste')pasteDialog();
   if(a==='sort'){cur.sort=b.dataset.v;save(cur);render()}
   if(a==='fix'){cur.size=count(cur);save(cur);render()}
@@ -813,6 +815,111 @@ function showMarkImage(){
       .finally(()=>busy=false);
     return false;
   },'p']]);
+}
+
+// ===== 買い目の画像(データは読むだけ。点数・金額は画面と同じ tally) =====
+const TYPE_BG={win:'#0b51de',place:'#d93232',bracket:'#2e8b57',quinella:'#a63fdb',wide:'#5dbaac',exacta:'#edb415',trio:'#4381bf',trifecta:'#eb631e'};
+const sumBets=(r,list)=>list.reduce((s,b)=>{const t=tally(r,b);return {points:s.points+t.points,amount:s.amount+t.amount}},{points:0,amount:0});
+// 列(馬の集まり)に直す。一覧の表示と同じ並び
+function betColumns(r,b){
+  const t=BET_TYPES[b.type],br=b.type==='bracket';
+  const sort=ids=>br?[...ids].sort():picked(r,ids).map(h=>h.id);
+  if(b.method==='formation')return [b.sel.map(sort)];
+  if(b.method==='nagashi'){
+    const [axis,partners]=b.sel,k=axis.length,pt=sort(partners),ps=posOf(k,b.axisPos);
+    if(!t.ordered||b.multi)return [[...axis.map(x=>[x]),pt]];
+    if(k===1)return [ps[0]===t.n-1?[pt,[axis[0]]]:[[axis[0]],pt]];
+    return [Array.from({length:t.n},(_,i)=>ps.includes(i)?[axis[ps.indexOf(i)]]:pt)];
+  }
+  if(t.n===1||b.method==='box')return [[sort(b.sel[0])]];
+  const back=br?splitCombos(r,b).back.map(comboKey):[];
+  return b.sel.filter(c=>!back.includes(comboKey([...c].sort()))).map(c=>(t.ordered?c:sort(c)).map(x=>[x]));
+}
+function betsImage(r){
+  const W=360,lab=kanaLabels(r.horses),pre=!fixed(r),ops=[];
+  const c=document.createElement('canvas').getContext('2d');
+  let y=0;
+  const font=(n,w=700)=>`${w} ${n}px "Hiragino Sans",sans-serif`;
+  const rect=(x,y0,w,h,bg,line)=>ops.push(c=>{c.fillStyle=bg;c.fillRect(x,y0,w,h);if(line){c.strokeStyle=line;c.lineWidth=1;c.strokeRect(x,y0,w,h)}});
+  const text=(s,x,y0,n,color='#17211a',align='center',w=700,max)=>ops.push(c=>{c.font=font(n,w);c.fillStyle=color;c.textAlign=align;c.fillText(s,x,y0,max)});
+  const width=(s,n)=>{c.font=font(n);return c.measureText(s).width};
+  // 馬番(枠)の四角。small は注記用
+  const chipAt=(id,x,y0,s,names,br)=>{
+    const h=br?null:r.horses.find(z=>z.id===id),f=br?id:frameOf(h.num,r.size),out=!!h?.scratched&&names;
+    const label=br?String(id):!pre&&h.num?String(h.num):lab.get(h.id);
+    const w=pre&&!br?s*1.45:s,hh=s>24?30:s;
+    ops.push(c=>{c.globalAlpha=out?.4:1});
+    rect(x,y0,w,hh,f?FRAME_BG[f-1]:'#fff','#777');
+    text(label,x+w/2,y0+hh/2+1,pre&&!br?s*.42:s*.55,[2,3,4,6].includes(f)?'#fff':'#111','center',700,w-2);
+    if(names&&!br&&!pre&&h.num)text(halfKana([...h.name.normalize('NFKC').trim()].slice(0,3).join('')),x+w/2,y0+hh+7,s>24?10:8.5,'#111','center',500,w+2);
+    if(out)rect(x+2,y0+hh/2,w-4,1.5,'#333');
+    ops.push(c=>{c.globalAlpha=1});
+    return w;
+  };
+  const block=(cols,b)=>{
+    const br=b.type==='bracket',ordered=BET_TYPES[b.type].ordered&&!b.multi,sw=16,room=336-(cols.length-1)*sw;
+    const size=cols.map(l=>Math.max(21,Math.min(30,Math.round(33-3*Math.log2(l.length||1)))));
+    const cw=size.map(s=>(pre&&!br?s*1.45:s)+2);
+    const per=(l,rows)=>b.method==='nagashi'&&l.length===9?8:Math.ceil(l.length/rows)||1;
+    let rows=1;while(cols.reduce((n,l,i)=>n+per(l,rows)*cw[i],0)>room&&rows<40)rows++;
+    const dims=cols.map((l,i)=>{const n=per(l,rows),lines=Math.ceil(l.length/n),ch=(size[i]>24?30:size[i])+(br||pre?3:13);return {n,w:n*cw[i],h:lines*ch,ch}});
+    const H=Math.max(...dims.map(d=>d.h)),total=dims.reduce((n,d)=>n+d.w,0)+(cols.length-1)*sw;
+    let x=(W-total)/2;
+    cols.forEach((l,i)=>{
+      const d=dims[i],top=y+(H-d.h)/2;
+      l.forEach((id,k)=>{const row=Math.floor(k/d.n),inRow=Math.min(d.n,l.length-row*d.n);
+        chipAt(id,x+(d.w-inRow*cw[i])/2+(k%d.n)*cw[i]+1,top+row*d.ch,size[i],true,br)});
+      x+=d.w;
+      if(i<cols.length-1){const sx=x+sw/2,sy=y+H/2-(br||pre?1.5:6.5);
+        ops.push(c=>{c.fillStyle='#17211a';if(ordered){c.beginPath();c.moveTo(sx-4,sy-6);c.lineTo(sx+5,sy);c.lineTo(sx-4,sy+6);c.fill()}else c.fillRect(sx-6,sy-1,12,2)});x+=sw}
+    });
+    y+=H+2;
+  };
+  // 注記:見出し+小さい四角を中央に折り返して並べる
+  const note=(title,groups,br)=>{
+    text(title,W/2,y+9,12,'#8a4b00');y+=20;
+    const gw=g=>g.length*(pre&&!br?30:22)+(g.length-1)*8;
+    let line=[],w=0;
+    const flush=()=>{let x=(W-w+10)/2;line.forEach(g=>{g.forEach((id,i)=>{if(i){rect(x+2,y+10,4,1.5,'#333');x+=8}x+=chipAt(id,x,y,21,false,br)});x+=10});y+=25;line=[];w=0};
+    groups.forEach(g=>{if(w+gw(g)+10>340&&line.length)flush();line.push(g);w+=gw(g)+10});
+    if(line.length)flush();
+  };
+  y=30;text(r.name,W/2,y,20,'#17211a','center',700,340);y+=24;text('買い目',W/2,y,13,'#555');y+=18;
+  for(const type of Object.keys(TYPE_NAME)){
+    const list=(r.bets||[]).filter(b=>b.type===type);if(!list.length)continue;
+    const s=sumBets(r,list),top=y;
+    rect(8,top,344,34,'#e6e5e0');
+    ops.push(c=>{c.fillStyle=TYPE_BG[type];c.beginPath();c.moveTo(27,top+6);c.arcTo(80,top+6,80,top+28,11);c.arcTo(80,top+28,16,top+28,11);c.arcTo(16,top+28,16,top+6,11);c.arcTo(16,top+6,80,top+6,11);c.fill()});
+    text(TYPE_NAME[type],48,top+18,13,'#fff');text(`${s.points}点 ${yen(s.amount)}`,342,top+18,14,'#17211a','right');
+    y+=42;
+    list.forEach((b,i)=>{
+      const t=tally(r,b),n=BET_TYPES[b.type].n;
+      if(i){rect(24,y,312,1,'#c5cfc3');y+=8}
+      const method=b.method==='formation'?'フォーメーション':b.method==='box'?'BOX':b.method==='nagashi'?'ながし'+(b.multi?'［マルチ］':''):'通常';
+      text(method,W/2,y+8,12,'#555');y+=20;
+      if((b.type==='win'||b.type==='place')&&b.sel[0].length===1&&!pre){
+        const h=r.horses.find(z=>z.id===b.sel[0][0]),nw=Math.min(width(h.name,16),280),x=(W-30-8-nw)/2;
+        chipAt(h.id,x,y,30,false,false);text(h.name,x+38,y+16,16,h.scratched?'#999':'#17211a','left',700,280);y+=34;
+      }else betColumns(r,b).forEach(cols=>block(cols,b));
+      if(t.back.length)note('返還対象あり(集計外)',t.back,true);
+      if(t.stale){text('⚠ 枠番が変わっています',W/2,y+9,12,'#8a4b00');y+=20}
+      if(hasScratched(r,b))note('⚠ 取消馬を含む',r.horses.filter(h=>h.scratched&&betIds(b).includes(h.id)).map(h=>[h.id]),false);
+      text(isExpanded(b)?`${t.points}点 個別金額の合計 ${yen(t.amount)}`:`${t.points}点 × ${yen(b.unit)} = ${yen(t.amount)}`,W/2,y+11,13);y+=28;
+    });
+    y+=6;
+  }
+  const all=sumBets(r,r.bets||[]);
+  rect(8,y,344,46,'#14532d');text(`合計 ${all.points}点 ${yen(all.amount)}`,W/2,y+24,18,'#fff','center',700,330);y+=56;
+  if(y*3>15000)return null;
+  const cv=document.createElement('canvas');cv.width=W*3;cv.height=Math.ceil(y*3);
+  const g=cv.getContext('2d');g.scale(3,3);g.textBaseline='middle';g.fillStyle='#fff';g.fillRect(0,0,W,y);
+  ops.forEach(f=>f(g));
+  return cv;
+}
+function showBetsImage(){
+  const cv=betsImage(cur);
+  if(!cv)return alert('買い目が多いため1枚の画像にできません。分割は次の段階で対応します。');
+  dialog(`<div class="preview"><img alt="買い目の画像" src="${cv.toDataURL('image/png')}"></div>`,[]);
 }
 
 // 一覧のスワイプと長押し
