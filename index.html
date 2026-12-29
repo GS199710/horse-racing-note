@@ -93,6 +93,7 @@ dialog.full[open]{display:flex;flex-direction:column}
 dialog.full .preview{flex:1;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 dialog.full .preview img{margin:0 auto}
 dialog.full .btns{padding:0 16px}
+dialog.full .pager{padding:0 16px;font-size:15px}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
 <script id="betcore">
@@ -839,7 +840,8 @@ function betColumns(r,b){
   const back=br?splitCombos(r,b).back.map(comboKey):[];
   return b.sel.filter(c=>!back.includes(comboKey([...c].sort()))).map(c=>(t.ordered?c:sort(c)).map(x=>[x]));
 }
-function betsImage(r){
+function buildBets(r,split){
+  const bounds=[],cut=(type,head)=>bounds.push({op:ops.length,y,type,head});
   const W=360,lab=kanaLabels(r.horses),pre=!fixed(r),ops=[];
   const c=document.createElement('canvas').getContext('2d');
   let y=0;
@@ -862,7 +864,7 @@ function betsImage(r){
   };
   const items=b=>{
     const br=b.type==='bracket',ordered=BET_TYPES[b.type].ordered;
-    detailItems(r,b).forEach(x=>{
+    const row=x=>{
       const top=y,cy=top+(br||pre?16:15);
       let cx=40;
       x.show.forEach((id,i)=>{
@@ -873,7 +875,18 @@ function betsImage(r){
       y+=br||pre?36:45;
       if(x.off){rect(36,top-1,290,y-top-3,'rgba(255,255,255,.5)');text(x.off+'(集計外)',236,cy+1,10.5,'#8a4b00','right')}
       rect(36,y-4,288,.7,'#d9dfd7');
+    };
+    const all=detailItems(r,b),line=(t,n=13,color='#17211a')=>{text(t,W/2,y+10,n,color,'center',700,336);y+=24};
+    if(all.length<=100){all.forEach((x,i)=>{if(i)cut(b.type);row(x)});y+=4;return}
+    const base=b.expanded.base,am=x=>itemAmount(b,x.c),valid=all.filter(x=>!x.off),diff=all.filter(x=>am(x)!==base);
+    const same=valid.filter(x=>am(x)===base).length,changed=diff.filter(x=>!x.off),outDiff=diff.filter(x=>x.off);
+    line(`基本金額:${yen(base)} × ${same}点 = ${yen(base*same)}`,14);
+    line(`金額を変更した組み合わせ:${changed.length}点 ${yen(changed.reduce((n,x)=>n+am(x),0))}`);
+    [...new Set(changed.map(am))].sort((a,z)=>z-a).forEach(v=>{
+      const g=changed.filter(x=>am(x)===v);
+      g.forEach((x,i)=>{if(i)cut(b.type);else{cut(b.type);line(`${yen(v)}に変更(${g.length}点)`,12,'#555')}row(x)});
     });
+    if(all.length>valid.length){cut(b.type);line(`取消・返還で集計外:${all.length-valid.length}点(基本金額の組は省略)`,12,'#8a4b00');outDiff.forEach(x=>{cut(b.type);row(x)})}
     y+=4;
   };
   const block=(cols,b)=>{
@@ -904,44 +917,80 @@ function betsImage(r){
     groups.forEach(g=>{if(w+gw(g)+10>340&&line.length)flush();line.push(g);w+=gw(g)+10});
     if(line.length)flush();
   };
-  y=30;text(r.name,W/2,y,20,'#17211a','center',700,340);y+=24;text('買い目',W/2,y,13,'#555');y+=18;
+  y=72;
   for(const type of Object.keys(TYPE_NAME)){
     const list=(r.bets||[]).filter(b=>b.type===type);if(!list.length)continue;
-    const s=sumBets(r,list),top=y;
+    const s=sumBets(r,list),top=y,sub=`${s.points}点 ${yen(s.amount)}`;
+    cut(type,true);
     rect(8,top,344,34,'#e6e5e0');
     ops.push(c=>{c.fillStyle=TYPE_BG[type];c.beginPath();c.moveTo(27,top+6);c.arcTo(80,top+6,80,top+28,11);c.arcTo(80,top+28,16,top+28,11);c.arcTo(16,top+28,16,top+6,11);c.arcTo(16,top+6,80,top+6,11);c.fill()});
-    text(TYPE_NAME[type],48,top+18,13,'#fff');text(`${s.points}点 ${yen(s.amount)}`,342,top+18,14,'#17211a','right');
+    text(TYPE_NAME[type],48,top+18,13,'#fff');if(!split.has(type))text(sub,342,top+18,14,'#17211a','right');
     y+=42;
     list.forEach((b,i)=>{
       const t=tally(r,b),n=BET_TYPES[b.type].n;
-      if(i){rect(24,y,312,1,'#c5cfc3');y+=8}
+      if(i){cut(type);rect(24,y,312,1,'#c5cfc3');y+=8}
       const method=b.method==='formation'?'フォーメーション':b.method==='box'?'BOX':b.method==='nagashi'?'ながし'+(b.multi?'［マルチ］':''):'通常';
       text(method,W/2,y+8,12,'#555');y+=20;
       if(isExpanded(b))items(b);
       else if((b.type==='win'||b.type==='place')&&b.sel[0].length===1&&!pre){
         const h=r.horses.find(z=>z.id===b.sel[0][0]),nw=Math.min(width(h.name,16),280),x=(W-30-8-nw)/2;
         chipAt(h.id,x,y,30,false,false);text(h.name,x+38,y+16,16,h.scratched?'#999':'#17211a','left',700,280);y+=34;
-      }else betColumns(r,b).forEach(cols=>block(cols,b));
+      }else betColumns(r,b).forEach((cols,j)=>{if(j)cut(type);block(cols,b)});
       if(t.back.length)note('返還対象あり(集計外)',t.back,true);
       if(t.stale){text('⚠ 枠番が変わっています',W/2,y+9,12,'#8a4b00');y+=20}
       if(hasScratched(r,b))note('⚠ 取消馬を含む',r.horses.filter(h=>h.scratched&&betIds(b).includes(h.id)).map(h=>[h.id]),false);
       text(isExpanded(b)?`${t.points}点 個別金額の合計 ${yen(t.amount)}`:`${t.points}点 × ${yen(b.unit)} = ${yen(t.amount)}`,W/2,y+11,13);y+=28;
     });
+    if(split.has(type)){text(`小計 ${sub}`,342,y+10,14,'#17211a','right');y+=24}
     y+=6;
   }
   const all=sumBets(r,r.bets||[]);
   rect(8,y,344,46,'#14532d');text(`合計 ${all.points}点 ${yen(all.amount)}`,W/2,y+24,18,'#fff','center',700,330);y+=56;
-  if(y*3>15000)return null;
-  const cv=document.createElement('canvas');cv.width=W*3;cv.height=Math.ceil(y*3);
-  const g=cv.getContext('2d');g.scale(3,3);g.textBaseline='middle';g.fillStyle='#fff';g.fillRect(0,0,W,y);
-  ops.forEach(f=>f(g));
-  return cv;
+  return {ops,bounds,end:y};
+}
+// ページ分け:組の行の途中では切らない。券種見出しは最初の組と一緒
+const PAGE_H=800;
+function paginate(d){
+  const units=d.bounds.map((b,i)=>({...b,next:d.bounds[i+1]||{op:d.ops.length,y:d.end}}));
+  const pages=[];let page=null,used=0;
+  for(const u of units){
+    const h=u.next.y-u.y;
+    if(!page||(used+h>PAGE_H-8&&page.units.length)){page={units:[],cont:u.head?null:u.type};pages.push(page);used=72+(page.cont?42:0)}
+    page.units.push(u);used+=h;page.height=used;
+  }
+  return pages;
+}
+function betsImage(r){
+  const split=new Set();let d,pages;
+  for(;;){
+    d=buildBets(r,split);pages=paginate(d);
+    const more=pages.map(p=>p.cont).filter(t=>t&&!split.has(t));
+    if(!more.length)break;more.forEach(t=>split.add(t));
+  }
+  // 1ページずつ描く(大量でもメモリを使いすぎない)
+  const render=i=>{
+    const p=pages[i],W=360,cv=document.createElement('canvas');cv.width=W*3;cv.height=Math.ceil((pages.length>1?p.height+4:d.end)*3);
+    const g=cv.getContext('2d');g.scale(3,3);g.textBaseline='middle';g.textAlign='center';g.fillStyle='#fff';g.fillRect(0,0,W,cv.height);
+    const t=(s,x,y,n,color)=>{g.font=`700 ${n}px "Hiragino Sans",sans-serif`;g.fillStyle=color;g.fillText(s,x,y,340)};
+    t(r.name,W/2,30,20,'#17211a');t(pages.length>1?`買い目 ${i+1}/${pages.length}`:'買い目',W/2,54,13,'#555');
+    let y=72;
+    if(p.cont){g.fillStyle='#e6e5e0';g.fillRect(8,y,344,34);g.fillStyle=TYPE_BG[p.cont];g.beginPath();g.arc(27,y+17,11,Math.PI/2,Math.PI*1.5);g.arc(69,y+17,11,-Math.PI/2,Math.PI/2);g.fill();t(TYPE_NAME[p.cont],48,y+18,13,'#fff');g.textAlign='right';t('(続き)',342,y+18,12,'#555');g.textAlign='center';y+=42}
+    for(const u of p.units){g.save();g.translate(0,y-u.y);d.ops.slice(u.op,u.next.op).forEach(f=>f(g));g.restore();y+=u.next.y-u.y}
+    return cv;
+  };
+  return {count:pages.length,render};
 }
 function showBetsImage(){
-  const cv=betsImage(cur);
-  if(!cv)return alert('組み合わせが多いため1枚の画像にできません。画像の分割は次の段階で対応します。');
-  dialog(`<div class="preview"><img alt="買い目の画像" src="${cv.toDataURL('image/png')}"></div>`,[]);
+  const im=betsImage(cur),url=i=>im.render(i).toDataURL('image/png');
+  dialog(`${im.count>1?'<div class="pager"><button id="pp">前へ</button><span id="pn"></span><button id="pnx">次へ</button></div>':''}<div class="preview"><img alt="買い目の画像" src="${url(0)}"></div>`,[]);
   lockPage($('#dlg'));
+  if(im.count<2)return;
+  let n=0;
+  const show=k=>{
+    if(k!==n){n=k;$('.preview img').src=url(n)}
+    $('#pn').textContent=`${n+1} / ${im.count}`;$('#pp').disabled=!n;$('#pnx').disabled=n===im.count-1;$('.preview').scrollTop=0;
+  };
+  $('#pp').onclick=()=>show(n-1);$('#pnx').onclick=()=>show(n+1);show(0);
 }
 // iOS は overflow:hidden だけでは背面が動くので body を固定し、閉じたら元の位置へ戻す
 function lockPage(d){
