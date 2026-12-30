@@ -840,7 +840,7 @@ function betColumns(r,b){
   const back=br?splitCombos(r,b).back.map(comboKey):[];
   return b.sel.filter(c=>!back.includes(comboKey([...c].sort()))).map(c=>(t.ordered?c:sort(c)).map(x=>[x]));
 }
-function buildBets(r,split){
+function buildBets(r,split,detail){
   const bounds=[],cut=(type,head)=>bounds.push({op:ops.length,y,type,head});
   const W=360,lab=kanaLabels(r.horses),pre=!fixed(r),ops=[];
   const c=document.createElement('canvas').getContext('2d');
@@ -919,20 +919,26 @@ function buildBets(r,split){
   };
   y=72;
   for(const type of Object.keys(TYPE_NAME)){
-    const list=(r.bets||[]).filter(b=>b.type===type);if(!list.length)continue;
+    const list=detail?(detail.type===type?[detail]:[]):(r.bets||[]).filter(b=>b.type===type);if(!list.length)continue;
     const s=sumBets(r,list),top=y,sub=`${s.points}点 ${yen(s.amount)}`;
     cut(type,true);
     rect(8,top,344,34,'#e6e5e0');
     ops.push(c=>{c.fillStyle=TYPE_BG[type];c.beginPath();c.moveTo(27,top+6);c.arcTo(80,top+6,80,top+28,11);c.arcTo(80,top+28,16,top+28,11);c.arcTo(16,top+28,16,top+6,11);c.arcTo(16,top+6,80,top+6,11);c.fill()});
-    text(TYPE_NAME[type],48,top+18,13,'#fff');if(!split.has(type))text(sub,342,top+18,14,'#17211a','right');
+    text(TYPE_NAME[type],48,top+18,13,'#fff');if(detail)text('展開詳細',342,top+18,14,'#17211a','right');else if(!split.has(type))text(sub,342,top+18,14,'#17211a','right');
     y+=42;
     list.forEach((b,i)=>{
       const t=tally(r,b),n=BET_TYPES[b.type].n;
       if(i){cut(type);rect(24,y,312,1,'#c5cfc3');y+=8}
       const method=b.method==='formation'?'フォーメーション':b.method==='box'?'BOX':b.method==='nagashi'?'ながし'+(b.multi?'［マルチ］':''):'通常';
       text(method,W/2,y+8,12,'#555');y+=20;
-      if(isExpanded(b))items(b);
-      else if((b.type==='win'||b.type==='place')&&b.sel[0].length===1&&!pre){
+      if(detail){
+        const base=b.expanded.base,all=detailItems(r,b);
+        if(all.length<=100){
+          const ch=all.filter(x=>!x.off&&itemAmount(b,x.c)!==base);
+          text(`基本金額:${yen(base)} / 金額を変更:${ch.length}点 ${yen(ch.reduce((n,x)=>n+itemAmount(b,x.c),0))}`,W/2,y+10,13,'#17211a','center',700,336);y+=24;
+        }
+        items(b);
+      }else if((b.type==='win'||b.type==='place')&&b.sel[0].length===1&&!pre){
         const h=r.horses.find(z=>z.id===b.sel[0][0]),nw=Math.min(width(h.name,16),280),x=(W-30-8-nw)/2;
         chipAt(h.id,x,y,30,false,false);text(h.name,x+38,y+16,16,h.scratched?'#999':'#17211a','left',700,280);y+=34;
       }else betColumns(r,b).forEach((cols,j)=>{if(j)cut(type);block(cols,b)});
@@ -941,38 +947,46 @@ function buildBets(r,split){
       if(hasScratched(r,b))note('⚠ 取消馬を含む',r.horses.filter(h=>h.scratched&&betIds(b).includes(h.id)).map(h=>[h.id]),false);
       text(isExpanded(b)?`${t.points}点 個別金額の合計 ${yen(t.amount)}`:`${t.points}点 × ${yen(b.unit)} = ${yen(t.amount)}`,W/2,y+11,13);y+=28;
     });
-    if(split.has(type)){text(`小計 ${sub}`,342,y+10,14,'#17211a','right');y+=24}
+    if(!detail&&split.has(type)){text(`小計 ${sub}`,342,y+10,14,'#17211a','right');y+=24}
     y+=6;
   }
-  const all=sumBets(r,r.bets||[]);
-  rect(8,y,344,46,'#14532d');text(`合計 ${all.points}点 ${yen(all.amount)}`,W/2,y+24,18,'#fff','center',700,330);y+=56;
+  if(!detail){const all=sumBets(r,r.bets||[]);
+  rect(8,y,344,46,'#14532d');text(`合計 ${all.points}点 ${yen(all.amount)}`,W/2,y+24,18,'#fff','center',700,330);y+=56}
   return {ops,bounds,end:y};
 }
 // ページ分け:組の行の途中では切らない。券種見出しは最初の組と一緒
-const PAGE_H=800;
-function paginate(d){
+// 詳細は約2400px、一覧は1枚目で全体が分かるようにiPhoneの描画上限の手前まで
+const PAGE_H=800,LIST_H=4800;
+function paginate(d,limit){
   const units=d.bounds.map((b,i)=>({...b,next:d.bounds[i+1]||{op:d.ops.length,y:d.end}}));
   const pages=[];let page=null,used=0;
   for(const u of units){
     const h=u.next.y-u.y;
-    if(!page||(used+h>PAGE_H-8&&page.units.length)){page={units:[],cont:u.head?null:u.type};pages.push(page);used=72+(page.cont?42:0)}
+    if(!page||(used+h>limit-8&&page.units.length)){page={units:[],cont:u.head?null:u.type};pages.push(page);used=72+(page.cont?42:0)}
     page.units.push(u);used+=h;page.height=used;
   }
   return pages;
 }
 function betsImage(r){
-  const split=new Set();let d,pages;
-  for(;;){
-    d=buildBets(r,split);pages=paginate(d);
-    const more=pages.map(p=>p.cont).filter(t=>t&&!split.has(t));
-    if(!more.length)break;more.forEach(t=>split.add(t));
-  }
+  const pages=[];
+  const add=(detail,limit)=>{
+    const split=new Set();let d,list;
+    for(;;){
+      d=buildBets(r,split,detail);list=paginate(d,limit);
+      const more=detail?[]:list.map(p=>p.cont).filter(t=>t&&!split.has(t));
+      if(!more.length)break;more.forEach(t=>split.add(t));
+    }
+    list.forEach(p=>pages.push({...p,d,detail,single:list.length===1}));
+  };
+  add(null,LIST_H);
+  // 展開ONのグループは、券種順にグループごとの別ページ
+  Object.keys(TYPE_NAME).forEach(t=>(r.bets||[]).filter(b=>b.type===t&&isExpanded(b)).forEach(b=>add(b,PAGE_H)));
   // 1ページずつ描く(大量でもメモリを使いすぎない)
   const render=i=>{
-    const p=pages[i],W=360,cv=document.createElement('canvas');cv.width=W*3;cv.height=Math.ceil((pages.length>1?p.height+4:d.end)*3);
+    const p=pages[i],d=p.d,W=360,cv=document.createElement('canvas');cv.width=W*3;cv.height=Math.ceil((p.single?d.end:p.height+4)*3);
     const g=cv.getContext('2d');g.scale(3,3);g.textBaseline='middle';g.textAlign='center';g.fillStyle='#fff';g.fillRect(0,0,W,cv.height);
     const t=(s,x,y,n,color)=>{g.font=`700 ${n}px "Hiragino Sans",sans-serif`;g.fillStyle=color;g.fillText(s,x,y,340)};
-    t(r.name,W/2,30,20,'#17211a');t(pages.length>1?`買い目 ${i+1}/${pages.length}`:'買い目',W/2,54,13,'#555');
+    t(r.name,W/2,30,20,'#17211a');t((p.detail?`${TYPE_NAME[p.detail.type]} 展開詳細`:'買い目一覧')+(pages.length>1?` ${i+1}/${pages.length}`:''),W/2,54,13,'#555');
     let y=72;
     if(p.cont){g.fillStyle='#e6e5e0';g.fillRect(8,y,344,34);g.fillStyle=TYPE_BG[p.cont];g.beginPath();g.arc(27,y+17,11,Math.PI/2,Math.PI*1.5);g.arc(69,y+17,11,-Math.PI/2,Math.PI/2);g.fill();t(TYPE_NAME[p.cont],48,y+18,13,'#fff');g.textAlign='right';t('(続き)',342,y+18,12,'#555');g.textAlign='center';y+=42}
     for(const u of p.units){g.save();g.translate(0,y-u.y);d.ops.slice(u.op,u.next.op).forEach(f=>f(g));g.restore();y+=u.next.y-u.y}
