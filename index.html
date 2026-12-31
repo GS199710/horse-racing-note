@@ -893,6 +893,7 @@ function buildBets(r,split,detail){
         cut(b.type);
         if(!k){rect(24,y+2,312,22,'#eef2ec');text(`${yen(v)}(${g.length}点)`,W/2,y+14,13.5);y+=30}
         g.slice(k,k+per).forEach((x,c0)=>{
+          if(c0)rect(8+colW*c0-.5,y,1,br||pre?24:37,'#D8DED8');
           let cx=8+colW*c0+(colW-w)/2;
           const cy=y+(br||pre?13:12);
           x.show.forEach((id,n)=>{
