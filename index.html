@@ -881,10 +881,27 @@ function buildBets(r,split,detail){
     const base=b.expanded.base,am=x=>itemAmount(b,x.c),valid=all.filter(x=>!x.off),diff=all.filter(x=>am(x)!==base);
     const same=valid.filter(x=>am(x)===base).length,changed=diff.filter(x=>!x.off),outDiff=diff.filter(x=>x.off);
     line(`基本金額:${yen(base)} × ${same}点 = ${yen(base*same)}`,14);
+    if(b.method!=='normal')betColumns(r,b).forEach(cols=>block(cols,b));
     line(`金額を変更した組み合わせ:${changed.length}点 ${yen(changed.reduce((n,x)=>n+am(x),0))}`);
-    [...new Set(changed.map(am))].sort((a,z)=>z-a).forEach(v=>{
+    // 金額の低い順にまとめ、同じ金額の組を1行最大3組で横に並べる
+    const SIZE=24,SEP=14;
+    const w=BET_TYPES[b.type].n*((pre&&!br?SIZE*1.45:SIZE)+1)+(BET_TYPES[b.type].n-1)*SEP;
+    const per=Math.max(1,Math.min(3,Math.floor((344+12)/(w+12)))),colW=344/per,rowH=br||pre?32:44;
+    [...new Set(changed.map(am))].sort((a,z)=>a-z).forEach(v=>{
       const g=changed.filter(x=>am(x)===v);
-      g.forEach((x,i)=>{if(i)cut(b.type);else{cut(b.type);line(`${yen(v)}に変更(${g.length}点)`,12,'#555')}row(x)});
+      for(let k=0;k<g.length;k+=per){
+        cut(b.type);
+        if(!k){rect(24,y+2,312,22,'#eef2ec');text(`${yen(v)}(${g.length}点)`,W/2,y+14,13.5);y+=30}
+        g.slice(k,k+per).forEach((x,c0)=>{
+          let cx=8+colW*c0+(colW-w)/2;
+          const cy=y+(br||pre?13:12);
+          x.show.forEach((id,n)=>{
+            if(n){const sx=cx+SEP/2-1;ops.push(c=>{c.fillStyle='#17211a';if(ordered){c.beginPath();c.moveTo(sx-4,cy-5);c.lineTo(sx+4,cy);c.lineTo(sx-4,cy+5);c.fill()}else c.fillRect(sx-5,cy-1,10,2)});cx+=SEP}
+            cx+=chipAt(id,cx,y,SIZE,true,br)+1;
+          });
+        });
+        y+=rowH;
+      }
     });
     if(all.length>valid.length){cut(b.type);line(`取消・返還で集計外:${all.length-valid.length}点(基本金額の組は省略)`,12,'#8a4b00');outDiff.forEach(x=>{cut(b.type);row(x)})}
     y+=4;
