@@ -1078,6 +1078,21 @@ function lockPage(d){
   d.addEventListener('close',()=>{d.classList.remove('full');st.position=st.top=st.left=st.right='';scrollTo(0,y)},{once:true});
 }
 
+// 馬名略称が枠の幅を超える時だけ文字を縮める(枠の大きさは変えない)
+function fitNames(){
+  const range=document.createRange();
+  for(const el of document.querySelectorAll('#app .chip,#app .stack small,#app .nc small')){
+    range.selectNodeContents(el);
+    const max=el.tagName==='SMALL'?el.previousElementSibling?.offsetWidth:el.clientWidth; // 下の略称は馬番の枠の幅まで
+    const wide=()=>range.getBoundingClientRect().width>max+.5;
+    if(!max||!wide())continue;
+    const css=getComputedStyle(el);
+    el.style.lineHeight=css.lineHeight; // 高さと位置を保つ
+    for(let n=parseFloat(css.fontSize)-.5;n>=5&&wide();n-=.5)el.style.fontSize=n+'px';
+  }
+}
+new MutationObserver(fitNames).observe($('#app'),{childList:true,subtree:true});
+
 // 一覧のスワイプと長押し
 function askDelete(id){
   const x=races.find(y=>y.id===id);
