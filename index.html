@@ -889,9 +889,14 @@ function buildBets(r,split,detail){
     const per=Math.max(1,Math.min(3,Math.floor((344+12)/(w+12)))),colW=344/per,rowH=br||pre?32:44;
     [...new Set(changed.map(am))].sort((a,z)=>a-z).forEach(v=>{
       const g=changed.filter(x=>am(x)===v);
+      const lines=Math.ceil(g.length/per);
       for(let k=0;k<g.length;k+=per){
-        cut(b.type);
-        if(!k){rect(24,y+2,312,22,'#eef2ec');text(`${yen(v)}(${g.length}点)`,W/2,y+14,13.5);y+=30}
+        const at=k/per;
+        if(at%MAX_ROWS===0){
+          cut(b.type);bounds.rowMode=true;
+          Object.assign(bounds.at(-1),{rows:1+Math.min(MAX_ROWS,lines-at),solo:lines+1>PAGE_ROWS});
+          rect(24,y+2,312,22,'#eef2ec');text(`${yen(v)}(${g.length}点${at?'・続き':''})`,W/2,y+14,13.5);y+=30;
+        }
         g.slice(k,k+per).forEach((x,c0)=>{
           if(c0)rect(8+colW*c0-.5,y,1,br||pre?24:37,'#D8DED8');
           let cx=8+colW*c0+(colW-w)/2;
@@ -904,7 +909,7 @@ function buildBets(r,split,detail){
         y+=rowH;
       }
     });
-    if(all.length>valid.length){cut(b.type);line(`取消・返還で集計外:${all.length-valid.length}点(基本金額の組は省略)`,12,'#8a4b00');outDiff.forEach(x=>{cut(b.type);row(x)})}
+    if(all.length>valid.length){cut(b.type);bounds.at(-1).rows=1;line(`取消・返還で集計外:${all.length-valid.length}点(基本金額の組は省略)`,12,'#8a4b00');outDiff.forEach(x=>{cut(b.type);bounds.at(-1).rows=1;row(x)})}
     y+=4;
   };
   const block=(cols,b)=>{
@@ -974,14 +979,18 @@ function buildBets(r,split,detail){
 }
 // ページ分け:組の行の途中では切らない。券種見出しは最初の組と一緒
 // 詳細は約2400px、一覧は1枚目で全体が分かるようにiPhoneの描画上限の手前まで
-const PAGE_H=800,LIST_H=4800;
+const PAGE_H=800,LIST_H=4800,PAGE_ROWS=25,MAX_ROWS=100;
 function paginate(d,limit){
   const units=d.bounds.map((b,i)=>({...b,next:d.bounds[i+1]||{op:d.ops.length,y:d.end}}));
   const pages=[];let page=null,used=0;
   for(const u of units){
     const h=u.next.y-u.y;
-    if(!page||(used+h>limit-8&&page.units.length)){page={units:[],cont:u.head?null:u.type};pages.push(page);used=72+(page.cont?42:0)}
-    page.units.push(u);used+=h;page.height=used;
+    // 101組以上の詳細は行数で、ほかは高さで分ける
+    const full=!page||(d.bounds.rowMode
+      ?u.rows&&page.rows&&(page.rows+u.rows>PAGE_ROWS||u.solo||page.solo)
+      :used+h>limit-8&&page.units.length);
+    if(full){page={units:[],cont:u.head?null:u.type,rows:0};pages.push(page);used=72+(page.cont?42:0)}
+    page.units.push(u);used+=h;page.height=used;page.rows+=u.rows||0;page.solo=page.solo||u.solo;
   }
   return pages;
 }
