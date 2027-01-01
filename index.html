@@ -92,7 +92,7 @@ dialog.full{position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-widt
 dialog.full[open]{display:flex;flex-direction:column}
 dialog.full .preview{flex:1;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 dialog.full .preview img{margin:0 auto}
-dialog.full .btns{padding:0 16px}
+dialog.full .btns{padding:0 16px;gap:6px}dialog.full .btns button{padding-left:8px;padding-right:8px;font-size:15px}dialog.full #sm{padding:4px 16px;margin:0}
 dialog.full .pager{padding:0 16px;font-size:15px}
 </style></head><body>
 <div id="app"></div><dialog id="dlg"></dialog>
@@ -1022,16 +1022,53 @@ function betsImage(r){
   return {count:pages.length,render};
 }
 function showBetsImage(){
-  const im=betsImage(cur),url=i=>im.render(i).toDataURL('image/png');
-  dialog(`${im.count>1?'<div class="pager"><button id="pp">前へ</button><span id="pn"></span><button id="pnx">次へ</button></div>':''}<div class="preview"><img alt="買い目の画像" src="${url(0)}"></div>`,[]);
-  lockPage($('#dlg'));
-  if(im.count<2)return;
-  let n=0;
-  const show=k=>{
-    if(k!==n){n=k;$('.preview img').src=url(n)}
-    $('#pn').textContent=`${n+1} / ${im.count}`;$('#pp').disabled=!n;$('#pnx').disabled=n===im.count-1;$('.preview').scrollTop=0;
+  const im=betsImage(cur),N=im.count,url=i=>im.render(i).toDataURL('image/png'),files=[];
+  let n=0,busy=false,alive=true,pageBtn,allBtn;
+  const hint='画像を長押しして「“写真”に保存」を選んでください。';
+  const say=t=>{const m=$('#sm');if(m)m.textContent=t};
+  const ready=()=>files.filter(Boolean).length;
+  const refresh=()=>{
+    if(!alive)return;
+    if(pageBtn){pageBtn.disabled=busy||!files[n];pageBtn.textContent=N>1?'このページを共有・保存':files[0]?'共有・保存':'準備中…'}
+    if(allBtn){allBtn.disabled=busy||ready()<N;allBtn.textContent=ready()<N?`準備中 ${ready()}/${N}`:`全${N}枚を共有・保存`}
   };
-  $('#pp').onclick=()=>show(n-1);$('#pnx').onclick=()=>show(n+1);show(0);
+  // タップ直後に呼ぶ。中身は用意済みの File だけ
+  const share=(list,other)=>{
+    if(busy||!list.every(Boolean))return false;
+    if(!navigator.canShare?.({files:list})){say((list.length>1?'複数画像の共有に対応していません。':'この環境では共有シートを使えません。')+other);return false}
+    busy=true;say('');refresh();
+    navigator.share({files:list})
+      .catch(e=>{if(e.name!=='AbortError')say(`共有できませんでした(${e.name})。`+other)})
+      .finally(()=>{busy=false;refresh()});
+    return false;
+  };
+  const one=()=>share([files[n]],hint);
+  dialog(`${N>1?'<div class="pager"><button id="pp">前へ</button><span id="pn"></span><button id="pnx">次へ</button></div>':''}<div class="preview"><img alt="買い目の画像" src="${url(0)}"></div><div id="sm" class="sub" role="status"></div>`,
+    N>1?[['このページを共有・保存',one],[`全${N}枚を共有・保存`,()=>share([...files],'「このページを共有・保存」で1枚ずつ保存してください。'),'p']]:[['共有・保存',one,'p']]);
+  [,pageBtn,allBtn]=document.querySelectorAll('#dlg .btns button');
+  lockPage($('#dlg'));
+  $('#dlg').addEventListener('close',()=>{alive=false;files.length=0},{once:true});
+  if(N>1){
+    const show=k=>{
+      if(k!==n){n=k;$('.preview img').src=url(n)}
+      $('#pn').textContent=`${n+1} / ${N}`;$('#pp').disabled=!n;$('#pnx').disabled=n===N-1;$('.preview').scrollTop=0;refresh();
+    };
+    $('#pp').onclick=()=>show(n-1);$('#pnx').onclick=()=>show(n+1);show(0);
+  }
+  refresh();
+  // PNG は1枚ずつ作り、canvas はすぐ手放す
+  (async()=>{
+    for(let i=0;i<N;i++){
+      await new Promise(ok=>setTimeout(ok,30));
+      if(!alive)return;
+      const cv=im.render(i),blob=await new Promise(ok=>cv.toBlob(ok,'image/png'));
+      cv.width=cv.height=0;
+      if(!alive)return;
+      if(!blob)return say(`${i+1}ページ目の画像を作れませんでした。`+hint);
+      files[i]=new File([blob],`買い目画像_${i+1}.png`,{type:'image/png'});
+      refresh();
+    }
+  })();
 }
 // iOS は overflow:hidden だけでは背面が動くので body を固定し、閉じたら元の位置へ戻す
 function lockPage(d){
